@@ -8,19 +8,27 @@ import type { ProcessedOutput } from "@/types/operationRecord";
 interface BottomThumbnailTabsProps {
   originals: ImageFile[];
   outputs: ProcessedOutput[];
-  selectedFileId: string | null;
-  batchCheckedIds: Record<string, boolean>;
+  selectedOriginalFileId: string | null;
+  selectedOutputId: string | null;
+  batchCheckedOriginalIds: Record<string, boolean>;
+  batchCheckedOutputIds: Record<string, boolean>;
   onSelectOriginal: (fileId: string) => void;
-  onToggleBatchCheck: (originalFileId: string) => void;
+  onSelectOutput: (outputId: string) => void;
+  onToggleBatchCheckOriginal: (fileId: string) => void;
+  onToggleBatchCheckOutput: (outputId: string) => void;
 }
 
 export function BottomThumbnailTabs({
   originals,
   outputs,
-  selectedFileId,
-  batchCheckedIds,
+  selectedOriginalFileId,
+  selectedOutputId,
+  batchCheckedOriginalIds,
+  batchCheckedOutputIds,
   onSelectOriginal,
-  onToggleBatchCheck,
+  onSelectOutput,
+  onToggleBatchCheckOriginal,
+  onToggleBatchCheckOutput,
 }: BottomThumbnailTabsProps) {
   if (originals.length === 0) {
     return null;
@@ -50,9 +58,9 @@ export function BottomThumbnailTabs({
                   onClick={(e) => e.stopPropagation()}
                 >
                   <Checkbox
-                    checked={Boolean(batchCheckedIds[file.id])}
-                    onCheckedChange={() => onToggleBatchCheck(file.id)}
-                    aria-label={`多选 ${file.name}`}
+                    checked={Boolean(batchCheckedOriginalIds[file.id])}
+                    onCheckedChange={() => onToggleBatchCheckOriginal(file.id)}
+                    aria-label={`多选原图 ${file.name}`}
                   />
                 </div>
                 <button
@@ -61,7 +69,7 @@ export function BottomThumbnailTabs({
                   onClick={() => onSelectOriginal(file.id)}
                   className={cn(
                     "size-16 overflow-hidden rounded-md border-2 bg-muted transition-colors",
-                    selectedFileId === file.id
+                    selectedOriginalFileId === file.id && !selectedOutputId
                       ? "border-primary ring-1 ring-primary/30"
                       : "border-transparent hover:border-muted-foreground/30",
                   )}
@@ -97,18 +105,18 @@ export function BottomThumbnailTabs({
                     onClick={(e) => e.stopPropagation()}
                   >
                     <Checkbox
-                      checked={Boolean(batchCheckedIds[output.originalFileId])}
-                      onCheckedChange={() => onToggleBatchCheck(output.originalFileId)}
-                      aria-label={`多选 ${output.displayName}`}
+                      checked={Boolean(batchCheckedOutputIds[output.id])}
+                      onCheckedChange={() => onToggleBatchCheckOutput(output.id)}
+                      aria-label={`多选操作结果 ${output.displayName}`}
                     />
                   </div>
                   <button
                     type="button"
                     title={`${output.displayName}.jpg`}
-                    onClick={() => onSelectOriginal(output.originalFileId)}
+                    onClick={() => onSelectOutput(output.id)}
                     className={cn(
                       "flex w-full flex-col gap-1 rounded-md border-2 bg-muted/50 p-1 text-left transition-colors",
-                      selectedFileId === output.originalFileId
+                      selectedOutputId === output.id
                         ? "border-primary ring-1 ring-primary/30"
                         : "border-transparent hover:border-muted-foreground/30",
                     )}

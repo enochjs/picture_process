@@ -1,19 +1,55 @@
 import { Loader2 } from "lucide-react";
 import { useImagePreview } from "@/hooks/useImagePreview";
 import { useImageStore } from "@/stores/imageStore";
+import { formatFileSize, toAssetUrl } from "@/lib/asset";
 import type { ImageFile } from "@/types/image";
+import type { ProcessedOutput } from "@/types/operationRecord";
 
 interface ImagePreviewProps {
-  file: ImageFile | null;
+  /** 查看「原始」列表中的某张时传入；查看操作后结果时为 null */
+  originalFile: ImageFile | null;
+  /** 查看某条操作后结果时传入；查看原图时为 null */
+  outputPreview: ProcessedOutput | null;
 }
 
-export function ImagePreview({ file }: ImagePreviewProps) {
-  const preview = useImagePreview(file);
+export function ImagePreview({ originalFile, outputPreview }: ImagePreviewProps) {
+  const fileForHook = outputPreview ? null : originalFile;
+  const preview = useImagePreview(fileForHook);
   const isLoading = useImageStore((s) =>
-    file ? (s.previewLoadingByFileId[file.id] ?? preview.loading) : false,
+    originalFile && !outputPreview
+      ? (s.previewLoadingByFileId[originalFile.id] ?? preview.loading)
+      : false,
   );
 
-  if (!file) {
+  if (outputPreview) {
+    const w = outputPreview.width;
+    const h = outputPreview.height;
+    const size = outputPreview.size;
+
+    return (
+      <div className="flex min-h-0 flex-1 flex-col bg-muted/30">
+        <div className="relative min-h-0 w-full flex-1 overflow-hidden">
+          <img
+            src={toAssetUrl(outputPreview.previewPath)}
+            alt=""
+            className="size-full object-contain object-center p-4 select-none"
+            draggable={false}
+          />
+        </div>
+
+        <div className="shrink-0 border-t px-4 py-2 text-center text-sm text-muted-foreground">
+          {outputPreview.displayName}.jpg
+          {w != null && h != null ? ` · ${w}×${h}` : ""}
+          {size != null && size > 0 ? ` · ${formatFileSize(size)}` : ""}
+          <span className="mt-1 block text-xs text-muted-foreground/90">
+            操作后预览 · 再次压缩将把此图加入「原始」列表
+          </span>
+        </div>
+      </div>
+    );
+  }
+
+  if (!originalFile) {
     return (
       <div className="flex min-h-0 flex-1 flex-col items-center justify-center bg-muted/30 text-sm text-muted-foreground">
         请选择一张图片
@@ -35,13 +71,13 @@ export function ImagePreview({ file }: ImagePreviewProps) {
           <div className="flex size-full items-center justify-center p-6 text-center text-sm text-destructive">
             <div>
               <p>{preview.error}</p>
-              <p className="mt-2 text-muted-foreground">{file.name}</p>
+              <p className="mt-2 text-muted-foreground">{originalFile.name}</p>
             </div>
           </div>
         ) : preview.url ? (
           <img
             src={preview.url}
-            alt={file.name}
+            alt={originalFile.name}
             className="size-full object-contain object-center p-4 select-none"
             draggable={false}
           />
@@ -49,18 +85,10 @@ export function ImagePreview({ file }: ImagePreviewProps) {
       </div>
 
       <div className="shrink-0 border-t px-4 py-2 text-center text-sm text-muted-foreground">
-        {file.name}
-        {preview.width > 0 && preview.height > 0
-          ? ` · ${preview.width}×${preview.height}`
-          : ` · ${file.width}×${file.height}`}
-        {preview.size > 0 ? ` · ${formatPreviewSize(preview.size)}` : ""}
+        {originalFile.name}
+        {` · ${originalFile.width}×${originalFile.height}`}
+        {` · ${formatFileSize(originalFile.size)}`}
       </div>
     </div>
   );
-}
-
-function formatPreviewSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }

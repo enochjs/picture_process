@@ -1,28 +1,99 @@
+import { useEffect, useMemo, useState } from "react";
 import { cn } from "@/lib/utils";
 import { formatFileSize } from "@/lib/asset";
 import { useFileImport } from "@/hooks/useFileImport";
 import { useDragDrop } from "@/hooks/useDragDrop";
+import { generatePreview } from "@/lib/tauri";
 import { Toolbar } from "@/components/layout/Toolbar";
 import { OperationRecordSidebar } from "@/components/layout/OperationRecordSidebar";
 import { FileDropZone } from "@/components/dropzone/FileDropZone";
 import { ImagePreview } from "@/components/preview/ImagePreview";
 import { BottomThumbnailTabs } from "@/components/preview/BottomThumbnailTabs";
 import { EditorPanel } from "@/components/editor/EditorPanel";
+import { OUTPUT_EDIT_PREFIX } from "@/lib/outputEditSource";
 import {
   useCurrentRecordFiles,
   useCurrentRecordOutputs,
   useImageStore,
 } from "@/stores/imageStore";
+import type { ImageFile } from "@/types/image";
 
 export function AppShell() {
   const files = useCurrentRecordFiles();
   const outputs = useCurrentRecordOutputs();
   const records = useImageStore((s) => s.records);
-  const selectedId = useImageStore((s) => s.selectedId);
-  const selectFile = useImageStore((s) => s.selectFile);
-  const batchCheckedIds = useImageStore((s) => s.batchCheckedIds);
-  const toggleBatchCheck = useImageStore((s) => s.toggleBatchCheck);
-  const selectedFile = files.find((f) => f.id === selectedId) ?? null;
+  const previewSelection = useImageStore((s) => s.previewSelection);
+  const selectOriginalFile = useImageStore((s) => s.selectOriginalFile);
+  const selectOutputPreview = useImageStore((s) => s.selectOutputPreview);
+  const batchCheckedOriginalIds = useImageStore((s) => s.batchCheckedOriginalIds);
+  const batchCheckedOutputIds = useImageStore((s) => s.batchCheckedOutputIds);
+  const toggleBatchCheckOriginal = useImageStore((s) => s.toggleBatchCheckOriginal);
+  const toggleBatchCheckOutput = useImageStore((s) => s.toggleBatchCheckOutput);
+
+  const selectedOriginalFileId =
+    previewSelection?.kind === "file" ? previewSelection.fileId : null;
+  const selectedOutputId =
+    previewSelection?.kind === "output" ? previewSelection.outputId : null;
+
+  const selectedOriginalFile =
+    files.find((f) => f.id === selectedOriginalFileId) ?? null;
+  const selectedOutput = outputs.find((o) => o.id === selectedOutputId) ?? null;
+
+  const [outputEditorMeta, setOutputEditorMeta] = useState<{
+    w: number;
+    h: number;
+    s: number;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!selectedOutput) {
+      setOutputEditorMeta(null);
+      return;
+    }
+
+    if (selectedOutput.width != null && selectedOutput.height != null) {
+      setOutputEditorMeta({
+        w: selectedOutput.width,
+        h: selectedOutput.height,
+        s: selectedOutput.size ?? 0,
+      });
+      return;
+    }
+
+    let cancelled = false;
+    void generatePreview(selectedOutput.previewPath, []).then((r) => {
+      if (!cancelled) {
+        setOutputEditorMeta({ w: r.width, h: r.height, s: r.size });
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    selectedOutput?.id,
+    selectedOutput?.previewPath,
+    selectedOutput?.width,
+    selectedOutput?.height,
+  ]);
+
+  const editorFile: ImageFile | null = useMemo(() => {
+    if (previewSelection?.kind === "file") {
+      return files.find((f) => f.id === previewSelection.fileId) ?? null;
+    }
+    if (previewSelection?.kind === "output" && selectedOutput && outputEditorMeta) {
+      return {
+        id: `${OUTPUT_EDIT_PREFIX}${selectedOutput.id}`,
+        path: selectedOutput.previewPath,
+        name: `${selectedOutput.displayName}.jpg`,
+        width: outputEditorMeta.w,
+        height: outputEditorMeta.h,
+        size: outputEditorMeta.s,
+        format: "jpeg",
+      };
+    }
+    return null;
+  }, [previewSelection, files, selectedOutput, outputEditorMeta]);
+
   const totalImages = records.reduce((sum, record) => sum + record.files.length, 0);
 
   const { importFromPaths, pickFiles, isImporting, error, clearError } =
@@ -51,20 +122,27 @@ export function AppShell() {
           ) : (
             <>
               <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-                <ImagePreview file={selectedFile} />
+                <ImagePreview
+                  originalFile={selectedOriginalFile}
+                  outputPreview={selectedOutput}
+                />
               </div>
               <BottomThumbnailTabs
                 originals={files}
                 outputs={outputs}
-                selectedFileId={selectedId}
-                batchCheckedIds={batchCheckedIds}
-                onSelectOriginal={selectFile}
-                onToggleBatchCheck={toggleBatchCheck}
+                selectedOriginalFileId={selectedOriginalFileId}
+                selectedOutputId={selectedOutputId}
+                batchCheckedOriginalIds={batchCheckedOriginalIds}
+                batchCheckedOutputIds={batchCheckedOutputIds}
+                onSelectOriginal={selectOriginalFile}
+                onSelectOutput={selectOutputPreview}
+                onToggleBatchCheckOriginal={toggleBatchCheckOriginal}
+                onToggleBatchCheckOutput={toggleBatchCheckOutput}
               />
             </>
           )}
         </main>
-        <EditorPanel file={selectedFile} disabled={!selectedFile} />
+        <EditorPanel file={editorFile} disabled={!editorFile} />
       </div>
 
       <footer className="flex h-7 shrink-0 items-center border-t px-4 text-xs text-muted-foreground">
@@ -72,8 +150,24 @@ export function AppShell() {
           <button type="button" className="text-destructive" onClick={clearError}>
             {error}（点击关闭）
           </button>
-        ) : selectedFile ? (
-          `${selectedFile.width}×${selectedFile.height} · ${selectedFile.format.toUpperCase()} · ${formatFileSize(selectedFile.size)}`
+        ) : selectedOutput ? (
+          <>
+            {selectedOutput.displayName}.jpg
+            {selectedOutput.width != null && selectedOutput.height != null
+              ? ` · ${selectedOutput.width}×${selectedOutput.height}`
+              : outputEditorMeta
+                ? ` · ${outputEditorMeta.w}×${outputEditorMeta.h}`
+                : ""}
+            {selectedOutput.size != null && selectedOutput.size > 0
+              ? ` · ${formatFileSize(selectedOutput.size)}`
+              : outputEditorMeta && outputEditorMeta.s > 0
+                ? ` · ${formatFileSize(outputEditorMeta.s)}`
+                : ""}
+            {" · "}
+            操作后预览
+          </>
+        ) : selectedOriginalFile ? (
+          `${selectedOriginalFile.width}×${selectedOriginalFile.height} · ${selectedOriginalFile.format.toUpperCase()} · ${formatFileSize(selectedOriginalFile.size)}`
         ) : (
           "拖拽图片到窗口中开始 · 每次导入为一组批量操作"
         )}

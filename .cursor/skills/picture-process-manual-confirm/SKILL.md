@@ -36,6 +36,7 @@ interface ImageEditState {
 
 - **draft**：编辑器表单状态，切换图片时可恢复，不触发后端
 - **applied**：用户点击「确定」后写入，导出时使用
+- **previewSelection**：`{ kind: 'file', fileId }` 查看某张原图；`{ kind: 'output', outputId }` 查看某条操作后结果（主预览区直接展示该 `previewPath` 图，不走 `useImagePreview` 管线）
 - **previewTrigger**：全局递增计数，仅在「确定」「重置」时 +1，驱动手动预览
 
 ## 预览触发
@@ -61,10 +62,13 @@ interface ImageEditState {
 
 1. **每次导入**生成一条 `OperationRecord`（一批原图），默认名称 `批次 yyyy-MM-dd HH:mm:ss`，用户可改名。
 2. **左侧**为操作记录列表；展开后分两块：**原始图片**、**操作后**（缩略图与说明）。
-3. **底部 Tab**（原始 / 操作后）展示当前批次小图，点击切换当前编辑的原图；缩略图旁有**复选框**（按原图 id 勾选）。当前记录内勾选 **≥2 张** 时，压缩「确定」对勾选原图批量处理；否则仅处理当前预览图。切换记录或新建批次时清空勾选。
-4. **操作后命名**：`操作名_原图主文件名_yyyyMMddHHmmss`（见 `src/lib/naming.ts`），确认压缩成功后会追加到当前记录的 `outputs`。
+3. **底部 Tab**：点击「原始」→ `selectOriginalFile`；点击「操作后」某条 → `selectOutputPreview`。**「原始」与「操作后」的复选框分两套状态**（`batchCheckedOriginalIds` / `batchCheckedOutputIds`），互不联动；压缩批量仅看「原始」Tab 勾选。
+4. **对操作后二次压缩**：虚拟 id 前缀见 `src/lib/outputEditSource.ts`；「确定」时 `importFiles` + `addPromotedOriginal(..., { select: false })` 写入原图列表后再压缩，完成后 `selectOriginalFile` 切到新图。压缩成功后调用 `clearBatchChecks()` 清空底部批量勾选。
+5. **操作后命名**：`操作名_原图主文件名_yyyyMMddHHmmss`（见 `src/lib/naming.ts`），确认压缩成功后会追加到 `outputs`（可带 `width`/`height`/`size`）。
 
-- Store：`src/stores/imageStore.ts`（`OperationRecord`、`createRecordWithFiles`、`appendProcessedOutput`、`mergeCompressIntoEditStates`、`bumpPreviewRefresh`、`previewTrigger`、`batchCheckedIds`）
+## 参考实现
+
+- Store：`src/stores/imageStore.ts`（`previewSelection`、`batchCheckedOriginalIds` / `batchCheckedOutputIds` 互不联动、`mergeCompressIntoEditStates` 等）
 - 预览：`src/hooks/useImagePreview.ts`（file 切换 vs previewTrigger 分离）
 - 压缩 UI：`src/components/editor/CompressEditor.tsx`
 - 操作记录侧栏：`src/components/layout/OperationRecordSidebar.tsx`

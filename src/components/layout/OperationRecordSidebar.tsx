@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
 import { toAssetUrl } from "@/lib/asset";
-import { useImageStore } from "@/stores/imageStore";
+import { useImageStore, type PreviewSelection } from "@/stores/imageStore";
 import type { ImageFile } from "@/types/image";
 import type { OperationRecord, ProcessedOutput } from "@/types/operationRecord";
 
@@ -24,10 +24,11 @@ function formatRecordTime(createdAt: number): string {
 export function OperationRecordSidebar() {
   const records = useImageStore((s) => s.records);
   const selectedRecordId = useImageStore((s) => s.selectedRecordId);
-  const selectedId = useImageStore((s) => s.selectedId);
+  const previewSelection = useImageStore((s) => s.previewSelection);
   const expandedRecordIds = useImageStore((s) => s.expandedRecordIds);
   const selectRecord = useImageStore((s) => s.selectRecord);
-  const selectFile = useImageStore((s) => s.selectFile);
+  const selectOriginalFile = useImageStore((s) => s.selectOriginalFile);
+  const selectOutputPreview = useImageStore((s) => s.selectOutputPreview);
   const renameRecord = useImageStore((s) => s.renameRecord);
   const setRecordExpanded = useImageStore((s) => s.setRecordExpanded);
 
@@ -163,14 +164,14 @@ export function OperationRecordSidebar() {
                 {expanded && (
                   <RecordExpandedBody
                     record={record}
-                    selectedFileId={selected ? selectedId : null}
+                    previewSelection={selected ? previewSelection : null}
                     onPickOriginal={(file) => {
                       selectRecord(record.id);
-                      selectFile(file.id);
+                      selectOriginalFile(file.id);
                     }}
                     onPickOutput={(output) => {
                       selectRecord(record.id);
-                      selectFile(output.originalFileId);
+                      selectOutputPreview(output.id);
                     }}
                   />
                 )}
@@ -185,12 +186,12 @@ export function OperationRecordSidebar() {
 
 function RecordExpandedBody({
   record,
-  selectedFileId,
+  previewSelection,
   onPickOriginal,
   onPickOutput,
 }: {
   record: OperationRecord;
-  selectedFileId: string | null;
+  previewSelection: PreviewSelection | null;
   onPickOriginal: (file: ImageFile) => void;
   onPickOutput: (output: ProcessedOutput) => void;
 }) {
@@ -209,7 +210,9 @@ function RecordExpandedBody({
               onClick={() => onPickOriginal(file)}
               className={cn(
                 "aspect-square overflow-hidden rounded border bg-muted transition-colors hover:opacity-90",
-                selectedFileId === file.id && "ring-2 ring-primary",
+                previewSelection?.kind === "file" &&
+                  previewSelection.fileId === file.id &&
+                  "ring-2 ring-primary",
               )}
             >
               {file.thumbnailPath ? (
@@ -241,7 +244,12 @@ function RecordExpandedBody({
                 key={output.id}
                 type="button"
                 onClick={() => onPickOutput(output)}
-                className="flex gap-2 rounded border bg-background p-1.5 text-left transition-colors hover:bg-accent"
+                className={cn(
+                  "flex gap-2 rounded border bg-background p-1.5 text-left transition-colors hover:bg-accent",
+                  previewSelection?.kind === "output" &&
+                    previewSelection.outputId === output.id &&
+                    "ring-2 ring-primary",
+                )}
               >
                 <div className="size-12 shrink-0 overflow-hidden rounded bg-muted">
                   <img
