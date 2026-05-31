@@ -1,0 +1,269 @@
+import { useCallback, useMemo, useState } from "react";
+import { ChevronDown, ChevronRight, Pencil } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { cn } from "@/lib/utils";
+import { toAssetUrl } from "@/lib/asset";
+import { useImageStore } from "@/stores/imageStore";
+import type { ImageFile } from "@/types/image";
+import type { OperationRecord, ProcessedOutput } from "@/types/operationRecord";
+
+function formatRecordTime(createdAt: number): string {
+  const d = new Date(createdAt);
+  return d.toLocaleString("zh-CN", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+}
+
+export function OperationRecordSidebar() {
+  const records = useImageStore((s) => s.records);
+  const selectedRecordId = useImageStore((s) => s.selectedRecordId);
+  const selectedId = useImageStore((s) => s.selectedId);
+  const expandedRecordIds = useImageStore((s) => s.expandedRecordIds);
+  const selectRecord = useImageStore((s) => s.selectRecord);
+  const selectFile = useImageStore((s) => s.selectFile);
+  const renameRecord = useImageStore((s) => s.renameRecord);
+  const setRecordExpanded = useImageStore((s) => s.setRecordExpanded);
+
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editValue, setEditValue] = useState("");
+
+  const sortedRecords = useMemo(
+    () => [...records].sort((a, b) => b.createdAt - a.createdAt),
+    [records],
+  );
+
+  const startRename = useCallback((record: OperationRecord) => {
+    setEditingId(record.id);
+    setEditValue(record.name);
+  }, []);
+
+  const commitRename = useCallback(() => {
+    if (editingId) {
+      renameRecord(editingId, editValue);
+    }
+    setEditingId(null);
+  }, [editingId, editValue, renameRecord]);
+
+  const toggleExpand = useCallback(
+    (recordId: string) => {
+      const next = !(expandedRecordIds[recordId] ?? false);
+      setRecordExpanded(recordId, next);
+    },
+    [expandedRecordIds, setRecordExpanded],
+  );
+
+  if (records.length === 0) {
+    return (
+      <aside className="flex w-64 shrink-0 flex-col border-r">
+        <div className="border-b px-3 py-2">
+          <p className="text-xs font-medium text-muted-foreground">操作记录</p>
+        </div>
+        <div className="flex flex-1 items-center justify-center p-4 text-center text-xs text-muted-foreground">
+          导入图片后将在此生成批次记录
+        </div>
+      </aside>
+    );
+  }
+
+  return (
+    <aside className="flex w-64 shrink-0 flex-col border-r">
+      <div className="border-b px-3 py-2">
+        <p className="text-xs font-medium text-muted-foreground">操作记录</p>
+        <p className="mt-0.5 text-[10px] text-muted-foreground">
+          可改名 · 展开查看原图与结果
+        </p>
+      </div>
+      <ScrollArea className="flex-1">
+        <div className="flex flex-col gap-1 p-2">
+          {sortedRecords.map((record) => {
+            const expanded = expandedRecordIds[record.id] ?? false;
+            const selected = selectedRecordId === record.id;
+
+            return (
+              <div
+                key={record.id}
+                className={cn(
+                  "rounded-lg border bg-card text-card-foreground transition-colors",
+                  selected && "border-primary ring-1 ring-primary/20",
+                )}
+              >
+                <div className="flex items-start gap-1 p-2">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="size-7 shrink-0"
+                    onClick={() => toggleExpand(record.id)}
+                    aria-expanded={expanded}
+                  >
+                    {expanded ? (
+                      <ChevronDown className="size-4" />
+                    ) : (
+                      <ChevronRight className="size-4" />
+                    )}
+                  </Button>
+                  <div className="min-w-0 flex-1">
+                    <div className="w-full">
+                      <button
+                        type="button"
+                        className="w-full text-left"
+                        onClick={() => selectRecord(record.id)}
+                      >
+                        {editingId === record.id ? (
+                          <Input
+                            className="h-7 text-xs"
+                            value={editValue}
+                            onChange={(e) => setEditValue(e.target.value)}
+                            onBlur={commitRename}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") {
+                                commitRename();
+                              }
+                              if (e.key === "Escape") {
+                                setEditingId(null);
+                              }
+                            }}
+                            autoFocus
+                            onClick={(e) => e.stopPropagation()}
+                          />
+                        ) : (
+                          <div className="flex items-center gap-1">
+                            <span className="truncate text-sm font-medium">
+                              {record.name}
+                            </span>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              className="size-6 shrink-0 opacity-60 hover:opacity-100"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                startRename(record);
+                              }}
+                            >
+                              <Pencil className="size-3" />
+                            </Button>
+                          </div>
+                        )}
+                        <p className="text-[10px] text-muted-foreground">
+                          {formatRecordTime(record.createdAt)} · {record.files.length} 张
+                        </p>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {expanded && (
+                  <RecordExpandedBody
+                    record={record}
+                    selectedFileId={selected ? selectedId : null}
+                    onPickOriginal={(file) => {
+                      selectRecord(record.id);
+                      selectFile(file.id);
+                    }}
+                    onPickOutput={(output) => {
+                      selectRecord(record.id);
+                      selectFile(output.originalFileId);
+                    }}
+                  />
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </ScrollArea>
+    </aside>
+  );
+}
+
+function RecordExpandedBody({
+  record,
+  selectedFileId,
+  onPickOriginal,
+  onPickOutput,
+}: {
+  record: OperationRecord;
+  selectedFileId: string | null;
+  onPickOriginal: (file: ImageFile) => void;
+  onPickOutput: (output: ProcessedOutput) => void;
+}) {
+  return (
+    <div className="space-y-3 border-t px-2 pb-3 pt-1">
+      <section>
+        <p className="mb-1.5 px-1 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+          原始图片
+        </p>
+        <div className="grid grid-cols-3 gap-1">
+          {record.files.map((file) => (
+            <button
+              key={file.id}
+              type="button"
+              title={file.name}
+              onClick={() => onPickOriginal(file)}
+              className={cn(
+                "aspect-square overflow-hidden rounded border bg-muted transition-colors hover:opacity-90",
+                selectedFileId === file.id && "ring-2 ring-primary",
+              )}
+            >
+              {file.thumbnailPath ? (
+                <img
+                  src={toAssetUrl(file.thumbnailPath)}
+                  alt=""
+                  className="size-full object-cover"
+                />
+              ) : (
+                <div className="flex size-full items-center justify-center text-[8px] text-muted-foreground">
+                  {file.format.slice(0, 3)}
+                </div>
+              )}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section>
+        <p className="mb-1.5 px-1 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+          操作后
+        </p>
+        {record.outputs.length === 0 ? (
+          <p className="px-1 text-[10px] text-muted-foreground">暂无（确认编辑后出现）</p>
+        ) : (
+          <div className="flex flex-col gap-2">
+            {record.outputs.map((output) => (
+              <button
+                key={output.id}
+                type="button"
+                onClick={() => onPickOutput(output)}
+                className="flex gap-2 rounded border bg-background p-1.5 text-left transition-colors hover:bg-accent"
+              >
+                <div className="size-12 shrink-0 overflow-hidden rounded bg-muted">
+                  <img
+                    src={toAssetUrl(output.previewPath)}
+                    alt=""
+                    className="size-full object-cover"
+                  />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="break-all text-[10px] leading-tight text-muted-foreground">
+                    {output.displayName}.jpg
+                  </p>
+                  <p className="mt-0.5 text-[9px] text-muted-foreground/80">
+                    {output.operationName} ·{" "}
+                    {new Date(output.performedAt).toLocaleString("zh-CN")}
+                  </p>
+                </div>
+              </button>
+            ))}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}

@@ -1,0 +1,109 @@
+export interface ImageFile {
+  id: string;
+  path: string;
+  name: string;
+  size: number;
+  width: number;
+  height: number;
+  format: string;
+  thumbnailPath?: string;
+}
+
+export type EditOperation =
+  | {
+      type: "compress";
+      quality: number;
+      width?: number;
+      height?: number;
+    }
+  | {
+      type: "crop";
+      left: number;
+      top: number;
+      width: number;
+      height: number;
+    }
+  | {
+      type: "rotate";
+      angle: number;
+    }
+  | {
+      type: "flip";
+      horizontal: boolean;
+      vertical: boolean;
+    }
+  | {
+      type: "resize";
+      width?: number;
+      height?: number;
+      fit: string;
+    }
+  | {
+      type: "convert";
+      format: string;
+    }
+  | {
+      type: "watermark";
+      mode: string;
+    }
+  | {
+      type: "exif";
+      mode: string;
+    };
+
+export interface ImageEditState {
+  fileId: string;
+  /** 已确认的操作，用于预览（仅手动确定后）与导出 */
+  appliedOperations: EditOperation[];
+  /** 表单草稿，切换图片时恢复，不触发预览 */
+  draftCompress?: CompressOperation;
+  previewPath?: string;
+}
+
+export type CompressOperation = Extract<EditOperation, { type: "compress" }>;
+
+export function computeTargetSize(
+  originalWidth: number,
+  originalHeight: number,
+  width?: number,
+  height?: number,
+): { width: number; height: number } {
+  if (width && height) {
+    return { width, height };
+  }
+  if (width) {
+    return {
+      width,
+      height: Math.max(1, Math.round((originalHeight * width) / originalWidth)),
+    };
+  }
+  if (height) {
+    return {
+      width: Math.max(1, Math.round((originalWidth * height) / originalHeight)),
+      height,
+    };
+  }
+  return { width: originalWidth, height: originalHeight };
+}
+
+export function parseOptionalDimension(value: string): number | undefined {
+  const trimmed = value.trim();
+  if (!trimmed) {
+    return undefined;
+  }
+
+  const parsed = Number.parseInt(trimmed, 10);
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    return undefined;
+  }
+
+  return parsed;
+}
+
+export function getCompressOperation(
+  operations: EditOperation[],
+): CompressOperation | undefined {
+  return operations.find(
+    (operation): operation is CompressOperation => operation.type === "compress",
+  );
+}
