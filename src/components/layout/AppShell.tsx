@@ -20,6 +20,8 @@ export function AppShell() {
   const records = useImageStore((s) => s.records);
   const selectedId = useImageStore((s) => s.selectedId);
   const selectFile = useImageStore((s) => s.selectFile);
+  const batchCheckedIds = useImageStore((s) => s.batchCheckedIds);
+  const toggleBatchCheck = useImageStore((s) => s.toggleBatchCheck);
   const selectedFile = files.find((f) => f.id === selectedId) ?? null;
   const totalImages = records.reduce((sum, record) => sum + record.files.length, 0);
 
@@ -55,7 +57,9 @@ export function AppShell() {
                 originals={files}
                 outputs={outputs}
                 selectedFileId={selectedId}
+                batchCheckedIds={batchCheckedIds}
                 onSelectOriginal={selectFile}
+                onToggleBatchCheck={toggleBatchCheck}
               />
             </>
           )}

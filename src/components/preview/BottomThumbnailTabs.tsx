@@ -1,4 +1,5 @@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
 import { toAssetUrl } from "@/lib/asset";
 import type { ImageFile } from "@/types/image";
@@ -8,14 +9,18 @@ interface BottomThumbnailTabsProps {
   originals: ImageFile[];
   outputs: ProcessedOutput[];
   selectedFileId: string | null;
+  batchCheckedIds: Record<string, boolean>;
   onSelectOriginal: (fileId: string) => void;
+  onToggleBatchCheck: (originalFileId: string) => void;
 }
 
 export function BottomThumbnailTabs({
   originals,
   outputs,
   selectedFileId,
+  batchCheckedIds,
   onSelectOriginal,
+  onToggleBatchCheck,
 }: BottomThumbnailTabsProps) {
   if (originals.length === 0) {
     return null;
@@ -38,30 +43,42 @@ export function BottomThumbnailTabs({
         <TabsContent value="originals" className="m-0 max-h-28 overflow-x-auto p-0">
           <div className="flex gap-2 px-3 py-2">
             {originals.map((file) => (
-              <button
-                key={file.id}
-                type="button"
-                title={file.name}
-                onClick={() => onSelectOriginal(file.id)}
-                className={cn(
-                  "size-16 shrink-0 overflow-hidden rounded-md border-2 bg-muted transition-colors",
-                  selectedFileId === file.id
-                    ? "border-primary ring-1 ring-primary/30"
-                    : "border-transparent hover:border-muted-foreground/30",
-                )}
-              >
-                {file.thumbnailPath ? (
-                  <img
-                    src={toAssetUrl(file.thumbnailPath)}
-                    alt=""
-                    className="size-full object-cover"
+              <div key={file.id} className="relative shrink-0">
+                <div
+                  className="absolute left-0.5 top-0.5 z-10 rounded bg-background/90 p-0.5 shadow-sm"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <Checkbox
+                    checked={Boolean(batchCheckedIds[file.id])}
+                    onCheckedChange={() => onToggleBatchCheck(file.id)}
+                    aria-label={`多选 ${file.name}`}
                   />
-                ) : (
-                  <div className="flex size-full items-center justify-center text-[10px] text-muted-foreground">
-                    {file.format.slice(0, 3)}
-                  </div>
-                )}
-              </button>
+                </div>
+                <button
+                  type="button"
+                  title={file.name}
+                  onClick={() => onSelectOriginal(file.id)}
+                  className={cn(
+                    "size-16 overflow-hidden rounded-md border-2 bg-muted transition-colors",
+                    selectedFileId === file.id
+                      ? "border-primary ring-1 ring-primary/30"
+                      : "border-transparent hover:border-muted-foreground/30",
+                  )}
+                >
+                  {file.thumbnailPath ? (
+                    <img
+                      src={toAssetUrl(file.thumbnailPath)}
+                      alt=""
+                      className="size-full object-cover"
+                    />
+                  ) : (
+                    <div className="flex size-full items-center justify-center text-[10px] text-muted-foreground">
+                      {file.format.slice(0, 3)}
+                    </div>
+                  )}
+                </button>
+              </div>
             ))}
           </div>
         </TabsContent>
@@ -73,29 +90,41 @@ export function BottomThumbnailTabs({
               </p>
             ) : (
               outputs.map((output) => (
-                <button
-                  key={output.id}
-                  type="button"
-                  title={`${output.displayName}.jpg`}
-                  onClick={() => onSelectOriginal(output.originalFileId)}
-                  className={cn(
-                    "flex w-20 shrink-0 flex-col gap-1 rounded-md border-2 bg-muted/50 p-1 text-left transition-colors",
-                    selectedFileId === output.originalFileId
-                      ? "border-primary ring-1 ring-primary/30"
-                      : "border-transparent hover:border-muted-foreground/30",
-                  )}
-                >
-                  <div className="aspect-square w-full overflow-hidden rounded bg-muted">
-                    <img
-                      src={toAssetUrl(output.previewPath)}
-                      alt=""
-                      className="size-full object-cover"
+                <div key={output.id} className="relative w-20 shrink-0">
+                  <div
+                    className="absolute left-0.5 top-0.5 z-10 rounded bg-background/90 p-0.5 shadow-sm"
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <Checkbox
+                      checked={Boolean(batchCheckedIds[output.originalFileId])}
+                      onCheckedChange={() => onToggleBatchCheck(output.originalFileId)}
+                      aria-label={`多选 ${output.displayName}`}
                     />
                   </div>
-                  <span className="line-clamp-2 text-[9px] leading-tight text-muted-foreground">
-                    {output.displayName}
-                  </span>
-                </button>
+                  <button
+                    type="button"
+                    title={`${output.displayName}.jpg`}
+                    onClick={() => onSelectOriginal(output.originalFileId)}
+                    className={cn(
+                      "flex w-full flex-col gap-1 rounded-md border-2 bg-muted/50 p-1 text-left transition-colors",
+                      selectedFileId === output.originalFileId
+                        ? "border-primary ring-1 ring-primary/30"
+                        : "border-transparent hover:border-muted-foreground/30",
+                    )}
+                  >
+                    <div className="aspect-square w-full overflow-hidden rounded bg-muted">
+                      <img
+                        src={toAssetUrl(output.previewPath)}
+                        alt=""
+                        className="size-full object-cover"
+                      />
+                    </div>
+                    <span className="line-clamp-2 text-[9px] leading-tight text-muted-foreground">
+                      {output.displayName}
+                    </span>
+                  </button>
+                </div>
               ))
             )}
           </div>

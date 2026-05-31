@@ -1,9 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
+import { toast } from "sonner";
 import { Check, Loader2, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
+import { formatFileSize } from "@/lib/asset";
+import { buildProcessedDisplayName } from "@/lib/naming";
+import { generatePreview } from "@/lib/tauri";
 import { useImageStore } from "@/stores/imageStore";
 import {
   computeTargetSize,
@@ -58,12 +62,14 @@ function getInitialFormState(
 }
 
 export function CompressEditor({ file }: CompressEditorProps) {
-  const confirmCompress = useImageStore((s) => s.confirmCompress);
+  const mergeCompressIntoEditStates = useImageStore((s) => s.mergeCompressIntoEditStates);
+  const bumpPreviewRefresh = useImageStore((s) => s.bumpPreviewRefresh);
   const resetCompress = useImageStore((s) => s.resetCompress);
   const setDraftCompress = useImageStore((s) => s.setDraftCompress);
-  const isPreviewLoading = useImageStore(
-    (s) => s.previewLoadingByFileId[file.id] ?? false,
-  );
+  const previewLoadingByFileId = useImageStore((s) => s.previewLoadingByFileId);
+  const batchCheckedIds = useImageStore((s) => s.batchCheckedIds);
+  const selectedRecordId = useImageStore((s) => s.selectedRecordId);
+  const records = useImageStore((s) => s.records);
   const editState = useImageStore((s) => s.editStates[file.id]);
   const appliedCompress = getCompressOperation(editState?.appliedOperations ?? []);
   const draftCompress = editState?.draftCompress;
@@ -111,12 +117,98 @@ export function CompressEditor({ file }: CompressEditorProps) {
     return computeTargetSize(file.width, file.height, parsedWidth, parsedHeight);
   }, [file.width, file.height, parsedWidth, parsedHeight, hasInvalidInput]);
 
-  const handleConfirm = () => {
+  const recordFiles = useMemo(() => {
+    if (!selectedRecordId) {
+      return [];
+    }
+    return records.find((r) => r.id === selectedRecordId)?.files ?? [];
+  }, [records, selectedRecordId]);
+
+  const resolvedTargetIds = useMemo(() => {
+    const inRecord = recordFiles.filter((f) => batchCheckedIds[f.id]);
+    return inRecord.length >= 2 ? inRecord.map((f) => f.id) : [file.id];
+  }, [recordFiles, batchCheckedIds, file.id]);
+
+  const isBusy = resolvedTargetIds.some((id) => previewLoadingByFileId[id] ?? false);
+
+  const handleConfirm = async () => {
     if (!pendingOperation) {
       return;
     }
 
-    confirmCompress(file.id, pendingOperation);
+    const inRecord = recordFiles.filter((f) => batchCheckedIds[f.id]);
+    const targetIds = inRecord.length >= 2 ? inRecord.map((f) => f.id) : [file.id];
+
+    mergeCompressIntoEditStates(targetIds, pendingOperation);
+
+    const tid = toast.loading(
+      targetIds.length > 1
+        ? `正在处理 ${targetIds.length} 张图片...`
+        : "正在生成压缩预览...",
+    );
+
+    for (const id of targetIds) {
+      useImageStore.getState().setPreviewLoading(id, true);
+    }
+
+    let lastWidth = 0;
+    let lastHeight = 0;
+    let lastSize = 0;
+
+    try {
+      const recordId = useImageStore.getState().selectedRecordId;
+
+      for (const id of targetIds) {
+        const targetFile = recordFiles.find((f) => f.id === id);
+        if (!targetFile) {
+          continue;
+        }
+
+        const appliedAfterMerge =
+          useImageStore.getState().editStates[id]?.appliedOperations ?? [pendingOperation];
+
+        const result = await generatePreview(targetFile.path, appliedAfterMerge);
+        lastWidth = result.width;
+        lastHeight = result.height;
+        lastSize = result.size;
+
+        useImageStore.getState().setPreviewPath(id, result.previewPath);
+
+        if (recordId) {
+          const performedAt = Date.now();
+          useImageStore.getState().appendProcessedOutput({
+            recordId,
+            originalFileId: id,
+            operationName: "压缩",
+            displayName: buildProcessedDisplayName(
+              "压缩",
+              targetFile.name,
+              new Date(performedAt),
+            ),
+            previewPath: result.previewPath,
+            performedAt,
+          });
+        }
+      }
+
+      bumpPreviewRefresh();
+
+      if (targetIds.length > 1) {
+        toast.success(`已为 ${targetIds.length} 张图片应用压缩`, { id: tid });
+      } else {
+        toast.success(
+          `压缩完成 · ${lastWidth}×${lastHeight} · ${formatFileSize(lastSize)}`,
+          { id: tid },
+        );
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "压缩处理失败";
+      toast.error(message, { id: tid });
+    } finally {
+      for (const id of targetIds) {
+        useImageStore.getState().setPreviewLoading(id, false);
+      }
+    }
   };
 
   const handleReset = () => {
@@ -169,6 +261,9 @@ export function CompressEditor({ file }: CompressEditorProps) {
           <p className="mt-1">未设置宽高时，仅按质量重新编码</p>
         )}
         <p className="mt-2">调整参数后需点击「确定」才会更新预览</p>
+        <p className="mt-2">
+          底部缩略图勾选 ≥2 张时，「确定」将按当前规则批量处理勾选的原图；否则仅处理当前预览图。
+        </p>
       </div>
 
       <div className="space-y-4 rounded-lg border bg-background p-4">
@@ -198,22 +293,22 @@ export function CompressEditor({ file }: CompressEditorProps) {
         <Button
           size="sm"
           className="w-full"
-          onClick={handleConfirm}
-          disabled={!hasPendingChanges || hasInvalidInput || isPreviewLoading}
+          onClick={() => void handleConfirm()}
+          disabled={!hasPendingChanges || hasInvalidInput || isBusy}
         >
-          {isPreviewLoading ? (
+          {isBusy ? (
             <Loader2 className="size-4 animate-spin" />
           ) : (
             <Check className="size-4" />
           )}
-          {isPreviewLoading ? "处理中..." : "确定"}
+          {isBusy ? "处理中..." : "确定"}
         </Button>
         <Button
           variant="outline"
           size="sm"
           className="w-full"
           onClick={handleReset}
-          disabled={isPreviewLoading}
+          disabled={isBusy}
         >
           <RotateCcw className="size-4" />
           重置

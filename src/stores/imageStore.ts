@@ -16,7 +16,8 @@ interface ImageStore {
   editStates: Record<string, ImageEditState>;
   previewTrigger: number;
   previewLoadingByFileId: Record<string, boolean>;
-  pendingPreviewNotifyFileId: string | null;
+  /** 底部缩略图多选：按原图 fileId 勾选 */
+  batchCheckedIds: Record<string, boolean>;
 
   createRecordWithFiles: (files: ImageFile[]) => void;
   removeFile: (id: string) => void;
@@ -32,13 +33,14 @@ interface ImageStore {
     previewPath: string;
     performedAt: number;
   }) => void;
-  confirmCompress: (fileId: string, op: CompressOperation) => void;
+  mergeCompressIntoEditStates: (fileIds: string[], op: CompressOperation) => void;
+  bumpPreviewRefresh: () => void;
+  toggleBatchCheck: (fileId: string) => void;
   resetCompress: (fileId: string) => void;
   setDraftCompress: (fileId: string, op: CompressOperation | undefined) => void;
   clearOperations: (fileId: string) => void;
   setPreviewPath: (fileId: string, previewPath: string) => void;
   setPreviewLoading: (fileId: string, loading: boolean) => void;
-  setPendingPreviewNotify: (fileId: string | null) => void;
 }
 
 function newId(): string {
@@ -53,7 +55,7 @@ export const useImageStore = create<ImageStore>((set, get) => ({
   editStates: {},
   previewTrigger: 0,
   previewLoadingByFileId: {},
-  pendingPreviewNotifyFileId: null,
+  batchCheckedIds: {},
 
   createRecordWithFiles: (files) => {
     if (files.length === 0) {
@@ -80,6 +82,7 @@ export const useImageStore = create<ImageStore>((set, get) => ({
       ],
       selectedRecordId: recordId,
       selectedId: files[0]?.id ?? null,
+      batchCheckedIds: {},
       expandedRecordIds: {
         ...state.expandedRecordIds,
         [recordId]: true,
@@ -92,6 +95,7 @@ export const useImageStore = create<ImageStore>((set, get) => ({
     set((state) => {
       const { [id]: _, ...restEditStates } = state.editStates;
       const { [id]: __, ...restPreviewLoading } = state.previewLoadingByFileId;
+      const { [id]: ___, ...restBatch } = state.batchCheckedIds;
       const records = state.records.map((record) => ({
         ...record,
         files: record.files.filter((f) => f.id !== id),
@@ -120,6 +124,7 @@ export const useImageStore = create<ImageStore>((set, get) => ({
         records: nonEmpty,
         editStates: restEditStates,
         previewLoadingByFileId: restPreviewLoading,
+        batchCheckedIds: restBatch,
         selectedId,
         selectedRecordId,
       };
@@ -128,13 +133,18 @@ export const useImageStore = create<ImageStore>((set, get) => ({
   selectRecord: (recordId) =>
     set((state) => {
       if (!recordId) {
-        return { selectedRecordId: null, selectedId: null };
+        return {
+          selectedRecordId: null,
+          selectedId: null,
+          batchCheckedIds: {},
+        };
       }
 
       const record = state.records.find((r) => r.id === recordId);
       return {
         selectedRecordId: recordId,
         selectedId: record?.files[0]?.id ?? null,
+        batchCheckedIds: {},
         expandedRecordIds: {
           ...state.expandedRecordIds,
           [recordId]: true,
@@ -182,29 +192,36 @@ export const useImageStore = create<ImageStore>((set, get) => ({
     }));
   },
 
-  confirmCompress: (fileId, op) =>
+  mergeCompressIntoEditStates: (fileIds, op) =>
     set((state) => {
-      const current = state.editStates[fileId] ?? {
-        fileId,
-        appliedOperations: [],
-      };
-
-      return {
-        previewTrigger: state.previewTrigger + 1,
-        pendingPreviewNotifyFileId: fileId,
-        editStates: {
-          ...state.editStates,
-          [fileId]: {
-            ...current,
-            appliedOperations: [
-              ...current.appliedOperations.filter((item) => item.type !== "compress"),
-              op,
-            ],
-            draftCompress: op,
-          },
-        },
-      };
+      const nextEditStates = { ...state.editStates };
+      for (const fileId of fileIds) {
+        const current = nextEditStates[fileId] ?? {
+          fileId,
+          appliedOperations: [],
+        };
+        nextEditStates[fileId] = {
+          ...current,
+          appliedOperations: [
+            ...current.appliedOperations.filter((item) => item.type !== "compress"),
+            op,
+          ],
+          draftCompress: op,
+        };
+      }
+      return { editStates: nextEditStates };
     }),
+
+  bumpPreviewRefresh: () =>
+    set((state) => ({ previewTrigger: state.previewTrigger + 1 })),
+
+  toggleBatchCheck: (fileId) =>
+    set((state) => ({
+      batchCheckedIds: {
+        ...state.batchCheckedIds,
+        [fileId]: !state.batchCheckedIds[fileId],
+      },
+    })),
 
   resetCompress: (fileId) =>
     set((state) => {
@@ -215,7 +232,6 @@ export const useImageStore = create<ImageStore>((set, get) => ({
 
       return {
         previewTrigger: state.previewTrigger + 1,
-        pendingPreviewNotifyFileId: null,
         editStates: {
           ...state.editStates,
           [fileId]: {
@@ -250,7 +266,6 @@ export const useImageStore = create<ImageStore>((set, get) => ({
   clearOperations: (fileId) =>
     set((state) => ({
       previewTrigger: state.previewTrigger + 1,
-      pendingPreviewNotifyFileId: null,
       editStates: {
         ...state.editStates,
         [fileId]: { fileId, appliedOperations: [] },
@@ -281,9 +296,6 @@ export const useImageStore = create<ImageStore>((set, get) => ({
         [fileId]: loading,
       },
     })),
-
-  setPendingPreviewNotify: (fileId) =>
-    set({ pendingPreviewNotifyFileId: fileId }),
 }));
 
 export function useCurrentRecordFiles(): ImageFile[] {

@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
 import { generatePreview } from "@/lib/tauri";
-import { formatFileSize, toAssetUrl } from "@/lib/asset";
-import { buildProcessedDisplayName } from "@/lib/naming";
+import { toAssetUrl } from "@/lib/asset";
 import { useImageStore } from "@/stores/imageStore";
 import type { EditOperation, ImageFile } from "@/types/image";
 
@@ -26,31 +24,19 @@ const initialState: PreviewState = {
 
 export function useImagePreview(file: ImageFile | null) {
   const previewTrigger = useImageStore((s) => s.previewTrigger);
-  const pendingPreviewNotifyFileId = useImageStore((s) => s.pendingPreviewNotifyFileId);
   const setPreviewPath = useImageStore((s) => s.setPreviewPath);
   const setPreviewLoading = useImageStore((s) => s.setPreviewLoading);
-  const setPendingPreviewNotify = useImageStore((s) => s.setPendingPreviewNotify);
   const [state, setState] = useState<PreviewState>(initialState);
   const lastProcessedTriggerRef = useRef(0);
 
   const runPreview = useCallback(
-    async (
-      targetFile: ImageFile,
-      operations: EditOperation[],
-      options: { notify: boolean },
-    ) => {
-      const toastId = `preview-${targetFile.id}`;
-
+    async (targetFile: ImageFile, operations: EditOperation[]) => {
       setState((prev) => ({
         ...prev,
         loading: true,
         error: null,
       }));
       setPreviewLoading(targetFile.id, true);
-
-      if (options.notify) {
-        toast.loading("正在生成压缩预览...", { id: toastId });
-      }
 
       try {
         const result = await generatePreview(targetFile.path, operations);
@@ -65,33 +51,6 @@ export function useImagePreview(file: ImageFile | null) {
           error: null,
         });
         setPreviewLoading(targetFile.id, false);
-
-        if (options.notify) {
-          setPendingPreviewNotify(null);
-          if (operations.some((op) => op.type === "compress")) {
-            const snapshot = useImageStore.getState();
-            const recordId = snapshot.selectedRecordId;
-            if (recordId) {
-              const performedAt = Date.now();
-              snapshot.appendProcessedOutput({
-                recordId,
-                originalFileId: targetFile.id,
-                operationName: "压缩",
-                displayName: buildProcessedDisplayName(
-                  "压缩",
-                  targetFile.name,
-                  new Date(performedAt),
-                ),
-                previewPath: result.previewPath,
-                performedAt,
-              });
-            }
-          }
-          toast.success(
-            `压缩完成 · ${result.width}×${result.height} · ${formatFileSize(result.size)}`,
-            { id: toastId },
-          );
-        }
       } catch (err) {
         const message = err instanceof Error ? err.message : "预览加载失败";
 
@@ -104,14 +63,9 @@ export function useImagePreview(file: ImageFile | null) {
           error: message,
         });
         setPreviewLoading(targetFile.id, false);
-
-        if (options.notify) {
-          setPendingPreviewNotify(null);
-          toast.error(message, { id: toastId });
-        }
       }
     },
-    [setPreviewLoading, setPreviewPath, setPendingPreviewNotify],
+    [setPreviewLoading, setPreviewPath],
   );
 
   // 切换图片：仅加载原图，不执行任何编辑操作
@@ -122,7 +76,7 @@ export function useImagePreview(file: ImageFile | null) {
     }
 
     lastProcessedTriggerRef.current = useImageStore.getState().previewTrigger;
-    void runPreview(file, [], { notify: false });
+    void runPreview(file, []);
   }, [file?.id, runPreview]);
 
   // 手动确定 / 重置：通过 previewTrigger 触发
@@ -139,10 +93,9 @@ export function useImagePreview(file: ImageFile | null) {
 
     const appliedOperations =
       useImageStore.getState().editStates[file.id]?.appliedOperations ?? [];
-    const shouldNotify = pendingPreviewNotifyFileId === file.id;
 
-    void runPreview(file, appliedOperations, { notify: shouldNotify });
-  }, [file, previewTrigger, pendingPreviewNotifyFileId, runPreview]);
+    void runPreview(file, appliedOperations);
+  }, [file, previewTrigger, runPreview]);
 
   return state;
 }

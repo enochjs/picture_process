@@ -43,7 +43,7 @@ interface ImageEditState {
 | 场景 | 行为 |
 |------|------|
 | 切换图片 | 原图预览，`operations = []` |
-| 点击「确定」 | `previewTrigger++`，用 `appliedOperations` 生成预览 |
+| 点击「确定」 | 压缩：`mergeCompressIntoEditStates` 后逐张 `generatePreview`，再 `bumpPreviewRefresh()`；`previewTrigger++` 刷新当前预览 |
 | 点击「重置」 | 清空 compress，`previewTrigger++`，原图预览 |
 | 切换回已编辑过的图片 | 仍只显示原图，直到再次点击「确定」 |
 
@@ -52,7 +52,7 @@ interface ImageEditState {
 实现裁剪、旋转、镜像、格式转换等时：
 
 - [ ] 编辑器组件：表单 local state + 「确定」「重置」按钮
-- [ ] Store：`confirmXxx()` / `resetXxx()`，写入 `appliedOperations`
+- [ ] Store：`mergeCompressIntoEditStates` / `resetCompress` 等，写入 `appliedOperations`
 - [ ] 不新增「表单变化 → 自动 preview」逻辑
 - [ ] Rust pipeline：仅通过 `generate_preview` 的 `appliedOperations` 执行
 - [ ] 切换图片：`useImagePreview` 中 file.id 变化时只请求原图
@@ -61,12 +61,10 @@ interface ImageEditState {
 
 1. **每次导入**生成一条 `OperationRecord`（一批原图），默认名称 `批次 yyyy-MM-dd HH:mm:ss`，用户可改名。
 2. **左侧**为操作记录列表；展开后分两块：**原始图片**、**操作后**（缩略图与说明）。
-3. **底部 Tab**（原始 / 操作后）展示当前批次小图，点击切换当前编辑的原图。
+3. **底部 Tab**（原始 / 操作后）展示当前批次小图，点击切换当前编辑的原图；缩略图旁有**复选框**（按原图 id 勾选）。当前记录内勾选 **≥2 张** 时，压缩「确定」对勾选原图批量处理；否则仅处理当前预览图。切换记录或新建批次时清空勾选。
 4. **操作后命名**：`操作名_原图主文件名_yyyyMMddHHmmss`（见 `src/lib/naming.ts`），确认压缩成功后会追加到当前记录的 `outputs`。
 
-## 参考实现
-
-- Store：`src/stores/imageStore.ts`（`OperationRecord`、`createRecordWithFiles`、`appendProcessedOutput`、`previewTrigger`）
+- Store：`src/stores/imageStore.ts`（`OperationRecord`、`createRecordWithFiles`、`appendProcessedOutput`、`mergeCompressIntoEditStates`、`bumpPreviewRefresh`、`previewTrigger`、`batchCheckedIds`）
 - 预览：`src/hooks/useImagePreview.ts`（file 切换 vs previewTrigger 分离）
 - 压缩 UI：`src/components/editor/CompressEditor.tsx`
 - 操作记录侧栏：`src/components/layout/OperationRecordSidebar.tsx`
