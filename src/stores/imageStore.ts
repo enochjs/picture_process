@@ -52,6 +52,8 @@ interface ImageStore {
   bumpPreviewRefresh: () => void;
   toggleBatchCheckOriginal: (fileId: string) => void;
   toggleBatchCheckOutput: (outputId: string) => void;
+  toggleSelectAllBatchOriginals: (fileIds: string[]) => void;
+  toggleSelectAllBatchOutputs: (outputIds: string[]) => void;
   /** 操作成功后清空底部「原始 / 操作后」批量勾选 */
   clearBatchChecks: () => void;
   resetCompress: (fileId: string) => void;
@@ -303,6 +305,44 @@ export const useImageStore = create<ImageStore>((set, get) => ({
         [outputId]: !state.batchCheckedOutputIds[outputId],
       },
     })),
+
+  toggleSelectAllBatchOriginals: (fileIds) =>
+    set((state) => {
+      if (fileIds.length === 0) {
+        return state;
+      }
+      const allSelected = fileIds.every((id) => state.batchCheckedOriginalIds[id]);
+      const next = { ...state.batchCheckedOriginalIds };
+      if (allSelected) {
+        for (const id of fileIds) {
+          delete next[id];
+        }
+      } else {
+        for (const id of fileIds) {
+          next[id] = true;
+        }
+      }
+      return { batchCheckedOriginalIds: next };
+    }),
+
+  toggleSelectAllBatchOutputs: (outputIds) =>
+    set((state) => {
+      if (outputIds.length === 0) {
+        return state;
+      }
+      const allSelected = outputIds.every((id) => state.batchCheckedOutputIds[id]);
+      const next = { ...state.batchCheckedOutputIds };
+      if (allSelected) {
+        for (const id of outputIds) {
+          delete next[id];
+        }
+      } else {
+        for (const id of outputIds) {
+          next[id] = true;
+        }
+      }
+      return { batchCheckedOutputIds: next };
+    }),
 
   clearBatchChecks: () =>
     set({ batchCheckedOriginalIds: {}, batchCheckedOutputIds: {} }),

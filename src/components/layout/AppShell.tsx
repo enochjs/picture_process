@@ -29,6 +29,8 @@ export function AppShell() {
   const batchCheckedOutputIds = useImageStore((s) => s.batchCheckedOutputIds);
   const toggleBatchCheckOriginal = useImageStore((s) => s.toggleBatchCheckOriginal);
   const toggleBatchCheckOutput = useImageStore((s) => s.toggleBatchCheckOutput);
+  const toggleSelectAllBatchOriginals = useImageStore((s) => s.toggleSelectAllBatchOriginals);
+  const toggleSelectAllBatchOutputs = useImageStore((s) => s.toggleSelectAllBatchOutputs);
 
   const selectedOriginalFileId =
     previewSelection?.kind === "file" ? previewSelection.fileId : null;
@@ -138,6 +140,8 @@ export function AppShell() {
                 onSelectOutput={selectOutputPreview}
                 onToggleBatchCheckOriginal={toggleBatchCheckOriginal}
                 onToggleBatchCheckOutput={toggleBatchCheckOutput}
+                onToggleSelectAllOriginals={toggleSelectAllBatchOriginals}
+                onToggleSelectAllOutputs={toggleSelectAllBatchOutputs}
               />
             </>
           )}

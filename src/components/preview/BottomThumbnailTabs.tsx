@@ -1,4 +1,6 @@
+import { useMemo, useState } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
 import { toAssetUrl } from "@/lib/asset";
@@ -16,6 +18,8 @@ interface BottomThumbnailTabsProps {
   onSelectOutput: (outputId: string) => void;
   onToggleBatchCheckOriginal: (fileId: string) => void;
   onToggleBatchCheckOutput: (outputId: string) => void;
+  onToggleSelectAllOriginals: (fileIds: string[]) => void;
+  onToggleSelectAllOutputs: (outputIds: string[]) => void;
 }
 
 export function BottomThumbnailTabs({
@@ -29,14 +33,54 @@ export function BottomThumbnailTabs({
   onSelectOutput,
   onToggleBatchCheckOriginal,
   onToggleBatchCheckOutput,
+  onToggleSelectAllOriginals,
+  onToggleSelectAllOutputs,
 }: BottomThumbnailTabsProps) {
+  const originalIds = useMemo(() => originals.map((f) => f.id), [originals]);
+  const outputIds = useMemo(() => outputs.map((o) => o.id), [outputs]);
+
+  const allOriginalsSelected =
+    originalIds.length > 0 && originalIds.every((id) => batchCheckedOriginalIds[id]);
+  const someOriginalsSelected =
+    !allOriginalsSelected && originalIds.some((id) => batchCheckedOriginalIds[id]);
+
+  const allOutputsSelected =
+    outputIds.length > 0 && outputIds.every((id) => batchCheckedOutputIds[id]);
+  const someOutputsSelected =
+    !allOutputsSelected && outputIds.some((id) => batchCheckedOutputIds[id]);
+
+  const [activeTab, setActiveTab] = useState<"originals" | "outputs">("originals");
+
   if (originals.length === 0) {
     return null;
   }
 
+  const isOriginalsTab = activeTab === "originals";
+  const selectAllDisabled = isOriginalsTab
+    ? originalIds.length === 0
+    : outputIds.length === 0;
+  const allSelected = isOriginalsTab ? allOriginalsSelected : allOutputsSelected;
+  const someSelected = isOriginalsTab ? someOriginalsSelected : someOutputsSelected;
+  const selectedCount = isOriginalsTab
+    ? originalIds.filter((id) => batchCheckedOriginalIds[id]).length
+    : outputIds.filter((id) => batchCheckedOutputIds[id]).length;
+  const totalCount = isOriginalsTab ? originalIds.length : outputIds.length;
+
+  const handleToggleSelectAll = () => {
+    if (isOriginalsTab) {
+      onToggleSelectAllOriginals(originalIds);
+    } else {
+      onToggleSelectAllOutputs(outputIds);
+    }
+  };
+
   return (
     <div className="shrink-0 border-t bg-background">
-      <Tabs defaultValue="originals" className="flex flex-col">
+      <Tabs
+        value={activeTab}
+        onValueChange={(value) => setActiveTab(value as "originals" | "outputs")}
+        className="flex flex-col"
+      >
         <div className="flex flex-wrap items-center gap-2 border-b px-3 py-1.5">
           <span className="text-[10px] text-muted-foreground">缩略图</span>
           <TabsList className="h-8 bg-muted/60">
@@ -47,6 +91,30 @@ export function BottomThumbnailTabs({
               操作后 ({outputs.length})
             </TabsTrigger>
           </TabsList>
+          <div className="ml-auto flex items-center gap-2">
+            {!selectAllDisabled && (someSelected || allSelected) ? (
+              <span className="text-[10px] text-muted-foreground">
+                已选 {selectedCount} / {totalCount}
+              </span>
+            ) : null}
+            <Checkbox
+              checked={allSelected}
+              indeterminate={someSelected}
+              disabled={selectAllDisabled}
+              onCheckedChange={handleToggleSelectAll}
+              aria-label={isOriginalsTab ? "全选原图" : "全选操作结果"}
+            />
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-6 px-1.5 text-[10px] text-muted-foreground"
+              disabled={selectAllDisabled}
+              onClick={handleToggleSelectAll}
+            >
+              {allSelected ? "取消全选" : "全选"}
+            </Button>
+          </div>
         </div>
         <TabsContent value="originals" className="m-0 max-h-28 overflow-x-auto p-0">
           <div className="flex gap-2 px-3 py-2">
