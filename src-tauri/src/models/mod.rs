@@ -83,4 +83,5 @@ pub struct PreviewResult {
 pub struct ExportItem {
     pub path: String,
     pub operations: Vec<EditOperation>,
+    pub output_name: String,
 }

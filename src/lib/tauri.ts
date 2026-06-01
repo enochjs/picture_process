@@ -26,7 +26,7 @@ export async function exportImage(
 }
 
 export async function exportBatch(
-  items: Array<{ path: string; operations: EditOperation[] }>,
+  items: Array<{ path: string; operations: EditOperation[]; outputName: string }>,
   options: ExportOptions,
 ): Promise<ExportResult[]> {
   return invoke("export_batch", { items, options });

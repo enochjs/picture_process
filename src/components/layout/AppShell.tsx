@@ -10,6 +10,8 @@ import { FileDropZone } from "@/components/dropzone/FileDropZone";
 import { ImagePreview } from "@/components/preview/ImagePreview";
 import { BottomThumbnailTabs } from "@/components/preview/BottomThumbnailTabs";
 import { EditorPanel } from "@/components/editor/EditorPanel";
+import { useExport } from "@/hooks/useExport";
+import { resolveExportTargets } from "@/lib/exportTargets";
 import { OUTPUT_EDIT_PREFIX } from "@/lib/outputEditSource";
 import {
   useCurrentRecordFiles,
@@ -31,6 +33,8 @@ export function AppShell() {
   const toggleBatchCheckOutput = useImageStore((s) => s.toggleBatchCheckOutput);
   const toggleSelectAllBatchOriginals = useImageStore((s) => s.toggleSelectAllBatchOriginals);
   const toggleSelectAllBatchOutputs = useImageStore((s) => s.toggleSelectAllBatchOutputs);
+  const editStates = useImageStore((s) => s.editStates);
+  const selectedRecordId = useImageStore((s) => s.selectedRecordId);
 
   const selectedOriginalFileId =
     previewSelection?.kind === "file" ? previewSelection.fileId : null;
@@ -101,6 +105,31 @@ export function AppShell() {
   const { importFromPaths, pickFiles, isImporting, error, clearError } =
     useFileImport();
   const { isDragging } = useDragDrop(importFromPaths);
+  const { exportImages, isExporting } = useExport();
+
+  const canExport = useMemo(() => {
+    if (!selectedRecordId || files.length === 0) {
+      return false;
+    }
+    return (
+      resolveExportTargets({
+        files,
+        outputs,
+        batchCheckedOriginalIds,
+        batchCheckedOutputIds,
+        previewSelection,
+        editStates,
+      }).length > 0
+    );
+  }, [
+    selectedRecordId,
+    files,
+    outputs,
+    batchCheckedOriginalIds,
+    batchCheckedOutputIds,
+    previewSelection,
+    editStates,
+  ]);
 
   return (
     <div className="relative flex h-screen flex-col overflow-hidden">
@@ -113,7 +142,10 @@ export function AppShell() {
         totalImages={totalImages}
         currentBatchSize={files.length}
         onImport={pickFiles}
+        onExport={() => void exportImages()}
         isImporting={isImporting}
+        isExporting={isExporting}
+        canExport={canExport}
       />
 
       <div className="flex min-h-0 flex-1">
@@ -146,7 +178,13 @@ export function AppShell() {
             </>
           )}
         </main>
-        <EditorPanel file={editorFile} disabled={!editorFile} />
+        <EditorPanel
+          file={editorFile}
+          disabled={!editorFile}
+          onExport={() => void exportImages()}
+          isExporting={isExporting}
+          canExport={canExport}
+        />
       </div>
 
       <footer className="flex h-7 shrink-0 items-center border-t px-4 text-xs text-muted-foreground">

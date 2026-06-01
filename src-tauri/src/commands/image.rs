@@ -1,6 +1,7 @@
 use tauri::AppHandle;
 
 use crate::cache;
+use crate::export;
 use crate::models::{EditOperation, ExportItem, ExportOptions, ExportResult, PreviewResult};
 use crate::services::{apply_pipeline, create_preview, create_thumbnail};
 
@@ -70,8 +71,7 @@ pub fn export_image(
     output_path: String,
     operations: Vec<EditOperation>,
 ) -> Result<ExportResult, String> {
-    let _ = operations;
-    Err(format!("export_image not implemented: {path} -> {output_path}"))
+    export::export_single(&path, &output_path, &operations)
 }
 
 #[tauri::command]
@@ -79,7 +79,5 @@ pub fn export_batch(
     items: Vec<ExportItem>,
     options: ExportOptions,
 ) -> Result<Vec<ExportResult>, String> {
-    let _ = options;
-    let _ = items;
-    Ok(vec![])
+    export::export_batch_inner(&items, &options)
 }

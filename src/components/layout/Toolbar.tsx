@@ -8,6 +8,8 @@ interface ToolbarProps {
   onImport?: () => void;
   onExport?: () => void;
   isImporting?: boolean;
+  isExporting?: boolean;
+  canExport?: boolean;
 }
 
 export function Toolbar({
@@ -17,6 +19,8 @@ export function Toolbar({
   onImport,
   onExport,
   isImporting = false,
+  isExporting = false,
+  canExport = false,
 }: ToolbarProps) {
   return (
     <header className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
@@ -39,9 +43,17 @@ export function Toolbar({
           )}
           导入
         </Button>
-        <Button size="sm" onClick={onExport} disabled={totalImages === 0}>
-          <FolderOpen className="size-4" />
-          导出
+        <Button
+          size="sm"
+          onClick={onExport}
+          disabled={!canExport || isExporting}
+        >
+          {isExporting ? (
+            <Loader2 className="size-4 animate-spin" />
+          ) : (
+            <FolderOpen className="size-4" />
+          )}
+          {isExporting ? "导出中..." : "导出"}
         </Button>
       </div>
     </header>

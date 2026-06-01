@@ -1,11 +1,16 @@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { FolderOpen, Loader2 } from "lucide-react";
 import { CompressEditor } from "@/components/editor/CompressEditor";
 import type { ImageFile } from "@/types/image";
 
 interface EditorPanelProps {
   file: ImageFile | null;
   disabled?: boolean;
+  onExport?: () => void;
+  isExporting?: boolean;
+  canExport?: boolean;
 }
 
 const EDIT_TABS = [
@@ -19,7 +24,13 @@ const EDIT_TABS = [
   { value: "exif", label: "EXIF" },
 ] as const;
 
-export function EditorPanel({ file, disabled }: EditorPanelProps) {
+export function EditorPanel({
+  file,
+  disabled,
+  onExport,
+  isExporting = false,
+  canExport = false,
+}: EditorPanelProps) {
   return (
     <aside className="flex w-72 shrink-0 flex-col border-l">
       <div className="flex items-center justify-between border-b px-3 py-2">
@@ -55,6 +66,24 @@ export function EditorPanel({ file, disabled }: EditorPanelProps) {
           </TabsContent>
         ))}
       </Tabs>
+      <div className="shrink-0 border-t p-3">
+        <Button
+          size="sm"
+          className="w-full"
+          onClick={() => void onExport?.()}
+          disabled={!canExport || isExporting}
+        >
+          {isExporting ? (
+            <Loader2 className="size-4 animate-spin" />
+          ) : (
+            <FolderOpen className="size-4" />
+          )}
+          {isExporting ? "导出中..." : "导出"}
+        </Button>
+        <p className="mt-2 text-[10px] leading-relaxed text-muted-foreground">
+          底部有勾选时导出全部勾选；无勾选时仅导出当前预览视图（含已确认的操作）。
+        </p>
+      </div>
     </aside>
   );
 }
