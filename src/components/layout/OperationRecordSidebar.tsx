@@ -96,8 +96,8 @@ export function OperationRecordSidebar() {
   if (records.length === 0) {
     return (
       <>
-        <aside className="flex w-64 shrink-0 flex-col border-r">
-          <div className="border-b px-3 py-2">
+        <aside className="flex min-h-0 w-64 shrink-0 flex-col overflow-hidden border-r">
+          <div className="shrink-0 border-b px-3 py-2">
             <p className="text-xs font-medium text-muted-foreground">操作记录</p>
           </div>
           <div className="flex flex-1 items-center justify-center p-4 text-center text-xs text-muted-foreground">
@@ -115,14 +115,14 @@ export function OperationRecordSidebar() {
 
   return (
     <>
-    <aside className="flex w-64 shrink-0 flex-col border-r">
-      <div className="border-b px-3 py-2">
+    <aside className="flex min-h-0 w-64 shrink-0 flex-col overflow-hidden border-r">
+      <div className="shrink-0 border-b px-3 py-2">
         <p className="text-xs font-medium text-muted-foreground">操作记录</p>
         <p className="mt-0.5 text-[10px] text-muted-foreground">
           可改名 · 可删除 · 展开查看原图与结果
         </p>
       </div>
-      <ScrollArea className="flex-1">
+      <ScrollArea className="h-0 min-h-0 flex-1">
         <div className="flex flex-col gap-1 p-2">
           {sortedRecords.map((record) => {
             const expanded = expandedRecordIds[record.id] ?? false;
