@@ -148,9 +148,27 @@ export function BottomThumbnailTabs({
     setDeleteDialogOpen(false);
   };
 
+  const handleTabChange = (nextTab: string) => {
+    setActiveTab(nextTab);
+
+    if (nextTab === "originals") {
+      const first = originals[0];
+      if (first) {
+        onSelectOriginal(first.id);
+      }
+      return;
+    }
+
+    const stepId = nextTab.startsWith("step-") ? nextTab.slice(5) : null;
+    const firstOutput = operationSteps.find((step) => step.id === stepId)?.outputs[0];
+    if (firstOutput) {
+      onSelectOutput(firstOutput.id);
+    }
+  };
+
   return (
     <div className="shrink-0 border-t bg-background">
-      <Tabs value={activeTab} onValueChange={setActiveTab} className="flex flex-col">
+      <Tabs value={activeTab} onValueChange={handleTabChange} className="flex flex-col">
         <div className="flex flex-wrap items-center gap-2 border-b px-3 py-1.5">
           <span className="text-[10px] text-muted-foreground">缩略图</span>
           <TabsList className="h-8 max-w-full flex-wrap bg-muted/60">
