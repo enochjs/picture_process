@@ -47,7 +47,6 @@ export function OperationRecordSidebar() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editValue, setEditValue] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<OperationRecord | null>(null);
-  const [deleteStep, setDeleteStep] = useState<1 | 2>(1);
 
   const sortedRecords = useMemo(
     () => [...records].sort((a, b) => b.createdAt - a.createdAt),
@@ -68,12 +67,10 @@ export function OperationRecordSidebar() {
 
   const openDeleteDialog = useCallback((record: OperationRecord) => {
     setDeleteTarget(record);
-    setDeleteStep(1);
   }, []);
 
   const closeDeleteDialog = useCallback(() => {
     setDeleteTarget(null);
-    setDeleteStep(1);
   }, []);
 
   const confirmDelete = useCallback(() => {
@@ -108,8 +105,6 @@ export function OperationRecordSidebar() {
         </aside>
         <DeleteRecordDialog
           record={deleteTarget}
-          step={deleteStep}
-          onStepChange={setDeleteStep}
           onClose={closeDeleteDialog}
           onConfirm={confirmDelete}
         />
@@ -242,8 +237,6 @@ export function OperationRecordSidebar() {
     </aside>
     <DeleteRecordDialog
       record={deleteTarget}
-      step={deleteStep}
-      onStepChange={setDeleteStep}
       onClose={closeDeleteDialog}
       onConfirm={confirmDelete}
     />
@@ -253,14 +246,10 @@ export function OperationRecordSidebar() {
 
 function DeleteRecordDialog({
   record,
-  step,
-  onStepChange,
   onClose,
   onConfirm,
 }: {
   record: OperationRecord | null;
-  step: 1 | 2;
-  onStepChange: (step: 1 | 2) => void;
   onClose: () => void;
   onConfirm: () => void;
 }) {
@@ -276,49 +265,22 @@ function DeleteRecordDialog({
       }}
     >
       <AlertDialogContent>
-        {step === 1 ? (
-          <>
-            <AlertDialogHeader>
-              <AlertDialogMedia className="bg-destructive/10 text-destructive">
-                <Trash2 />
-              </AlertDialogMedia>
-              <AlertDialogTitle>删除批次？</AlertDialogTitle>
-              <AlertDialogDescription>
-                将删除批次「{record?.name}」，包含 {record?.files.length ?? 0} 张原图
-                {operationCount > 0 ? `及 ${operationCount} 次操作结果` : ""}。此操作不可撤销。
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel>取消</AlertDialogCancel>
-              <AlertDialogAction
-                variant="destructive"
-                onClick={() => onStepChange(2)}
-              >
-                继续删除
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </>
-        ) : (
-          <>
-            <AlertDialogHeader>
-              <AlertDialogMedia className="bg-destructive/10 text-destructive">
-                <Trash2 />
-              </AlertDialogMedia>
-              <AlertDialogTitle>再次确认删除</AlertDialogTitle>
-              <AlertDialogDescription>
-                请再次确认删除批次「{record?.name}」。删除后无法恢复。
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <Button type="button" variant="outline" onClick={() => onStepChange(1)}>
-                返回
-              </Button>
-              <AlertDialogAction variant="destructive" onClick={onConfirm}>
-                确认删除
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </>
-        )}
+        <AlertDialogHeader>
+          <AlertDialogMedia className="bg-destructive/10 text-destructive">
+            <Trash2 />
+          </AlertDialogMedia>
+          <AlertDialogTitle>删除批次？</AlertDialogTitle>
+          <AlertDialogDescription>
+            将删除批次「{record?.name}」，包含 {record?.files.length ?? 0} 张原图
+            {operationCount > 0 ? `及 ${operationCount} 次操作结果` : ""}。此操作不可撤销。
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>取消</AlertDialogCancel>
+          <AlertDialogAction variant="destructive" onClick={onConfirm}>
+            确认删除
+          </AlertDialogAction>
+        </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
   );
