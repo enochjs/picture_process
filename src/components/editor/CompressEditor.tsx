@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { Check, Loader2, RotateCcw } from "lucide-react";
+import { Check, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -147,8 +147,6 @@ function getInitialFormState(
 export function CompressEditor({ file }: CompressEditorProps) {
   const mergeCompressIntoEditStates = useImageStore((s) => s.mergeCompressIntoEditStates);
   const bumpPreviewRefresh = useImageStore((s) => s.bumpPreviewRefresh);
-  const resetCompress = useImageStore((s) => s.resetCompress);
-  const setDraftCompress = useImageStore((s) => s.setDraftCompress);
   const previewLoadingByFileId = useImageStore((s) => s.previewLoadingByFileId);
   const batchCheckedOriginalIds = useImageStore((s) => s.batchCheckedOriginalIds);
   const batchCheckedOutputIds = useImageStore((s) => s.batchCheckedOutputIds);
@@ -479,17 +477,6 @@ export function CompressEditor({ file }: CompressEditorProps) {
     }
   };
 
-  const handleReset = () => {
-    setQuality(DEFAULT_QUALITY);
-    setWidthInput("");
-    setHeightInput("");
-    if (isOutputEditSourceId(file.id)) {
-      return;
-    }
-    setDraftCompress(file.id, undefined);
-    resetCompress(file.id);
-  };
-
   return (
     <div className="flex flex-col gap-5">
       <div className="grid grid-cols-2 gap-3">
@@ -566,31 +553,19 @@ export function CompressEditor({ file }: CompressEditorProps) {
         </p>
       </div>
 
-      <div className="flex flex-col gap-2">
-        <Button
-          size="sm"
-          className="w-full"
-          onClick={() => void handleConfirm()}
-          disabled={!hasPendingChanges || hasInvalidInput || isBusy}
-        >
-          {isBusy ? (
-            <Loader2 className="size-4 animate-spin" />
-          ) : (
-            <Check className="size-4" />
-          )}
-          {isBusy ? "处理中..." : "确定"}
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          className="w-full"
-          onClick={handleReset}
-          disabled={isBusy}
-        >
-          <RotateCcw className="size-4" />
-          重置
-        </Button>
-      </div>
+      <Button
+        size="sm"
+        className="w-full"
+        onClick={() => void handleConfirm()}
+        disabled={!hasPendingChanges || hasInvalidInput || isBusy}
+      >
+        {isBusy ? (
+          <Loader2 className="size-4 animate-spin" />
+        ) : (
+          <Check className="size-4" />
+        )}
+        {isBusy ? "处理中..." : "确定"}
+      </Button>
     </div>
   );
 }
