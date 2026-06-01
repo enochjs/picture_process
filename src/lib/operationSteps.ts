@@ -5,6 +5,10 @@ export function getRecordOutputs(record: OperationRecord): ProcessedOutput[] {
   return record.operationSteps.flatMap((step) => step.outputs);
 }
 
+export function isRecordNonEmpty(record: OperationRecord): boolean {
+  return record.files.length > 0 || getRecordOutputs(record).length > 0;
+}
+
 export function findOutputInRecord(
   record: OperationRecord,
   outputId: string,

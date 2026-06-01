@@ -1,4 +1,16 @@
 import { useEffect, useMemo, useState } from "react";
+import { Trash2 } from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogMedia,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -20,6 +32,8 @@ interface BottomThumbnailTabsProps {
   onToggleBatchCheckOutput: (outputId: string) => void;
   onToggleSelectAllBatchOriginals: (fileIds: string[]) => void;
   onToggleSelectAllBatchOutputs: (outputIds: string[]) => void;
+  onDeleteOriginals: (fileIds: string[]) => void;
+  onDeleteOutputs: (outputIds: string[]) => void;
 }
 
 function stepTabValue(stepId: string): string {
@@ -39,7 +53,10 @@ export function BottomThumbnailTabs({
   onToggleBatchCheckOutput,
   onToggleSelectAllBatchOriginals,
   onToggleSelectAllBatchOutputs,
+  onDeleteOriginals,
+  onDeleteOutputs,
 }: BottomThumbnailTabsProps) {
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const originalIds = useMemo(() => originals.map((f) => f.id), [originals]);
 
   const activeStep = useMemo(() => {
@@ -76,6 +93,15 @@ export function BottomThumbnailTabs({
     [activeStepOutputs],
   );
 
+  const selectedOriginalIds = useMemo(
+    () => originalIds.filter((id) => batchCheckedOriginalIds[id]),
+    [originalIds, batchCheckedOriginalIds],
+  );
+  const selectedActiveOutputIds = useMemo(
+    () => activeOutputIds.filter((id) => batchCheckedOutputIds[id]),
+    [activeOutputIds, batchCheckedOutputIds],
+  );
+
   const allOriginalsSelected =
     originalIds.length > 0 && originalIds.every((id) => batchCheckedOriginalIds[id]);
   const someOriginalsSelected =
@@ -87,7 +113,7 @@ export function BottomThumbnailTabs({
   const someOutputsSelected =
     !allOutputsSelected && activeOutputIds.some((id) => batchCheckedOutputIds[id]);
 
-  if (originals.length === 0) {
+  if (originals.length === 0 && operationSteps.length === 0) {
     return null;
   }
 
@@ -108,6 +134,17 @@ export function BottomThumbnailTabs({
     } else {
       onToggleSelectAllBatchOutputs(activeOutputIds);
     }
+  };
+
+  const deleteDisabled = selectedCount === 0;
+
+  const confirmDelete = () => {
+    if (isOriginalsTab) {
+      onDeleteOriginals(selectedOriginalIds);
+    } else {
+      onDeleteOutputs(selectedActiveOutputIds);
+    }
+    setDeleteDialogOpen(false);
   };
 
   return (
@@ -152,6 +189,17 @@ export function BottomThumbnailTabs({
               onClick={handleToggleSelectAll}
             >
               {allSelected ? "取消全选" : "全选"}
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-6 gap-1 px-1.5 text-[10px] text-destructive hover:bg-destructive/10 hover:text-destructive disabled:text-muted-foreground"
+              disabled={deleteDisabled}
+              onClick={() => setDeleteDialogOpen(true)}
+            >
+              <Trash2 className="size-3" />
+              删除
             </Button>
           </div>
         </div>
@@ -224,6 +272,29 @@ export function BottomThumbnailTabs({
           </TabsContent>
         ))}
       </Tabs>
+      <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogMedia className="bg-destructive/10 text-destructive">
+              <Trash2 />
+            </AlertDialogMedia>
+            <AlertDialogTitle>
+              {isOriginalsTab ? "删除已选原图？" : "删除已选操作结果？"}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {isOriginalsTab
+                ? `将删除已选的 ${selectedCount} 张原图。操作 Tab 中的结果需单独删除。此操作不可撤销。`
+                : `将删除当前 Tab 下已选的 ${selectedCount} 条操作结果。此操作不可撤销。`}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>取消</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" onClick={confirmDelete}>
+              确认删除
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

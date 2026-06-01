@@ -36,6 +36,8 @@ export function AppShell() {
   const toggleBatchCheckOutput = useImageStore((s) => s.toggleBatchCheckOutput);
   const toggleSelectAllBatchOriginals = useImageStore((s) => s.toggleSelectAllBatchOriginals);
   const toggleSelectAllBatchOutputs = useImageStore((s) => s.toggleSelectAllBatchOutputs);
+  const removeFiles = useImageStore((s) => s.removeFiles);
+  const removeOutputs = useImageStore((s) => s.removeOutputs);
   const editStates = useImageStore((s) => s.editStates);
   const selectedRecordId = useImageStore((s) => s.selectedRecordId);
 
@@ -118,8 +120,10 @@ export function AppShell() {
   const { isDragging } = useDragDrop(importFromPaths);
   const { exportImages, isExporting } = useExport();
 
+  const hasBatchContent = files.length > 0 || operationSteps.length > 0;
+
   const canExport = useMemo(() => {
-    if (!selectedRecordId || files.length === 0) {
+    if (!selectedRecordId || !hasBatchContent) {
       return false;
     }
     return (
@@ -134,6 +138,7 @@ export function AppShell() {
     );
   }, [
     selectedRecordId,
+    hasBatchContent,
     files,
     outputs,
     batchCheckedOriginalIds,
@@ -162,7 +167,7 @@ export function AppShell() {
       <div className="flex min-h-0 flex-1">
         <OperationRecordSidebar />
         <main className="flex min-h-0 min-w-0 flex-1 flex-col">
-          {files.length === 0 ? (
+          {!hasBatchContent ? (
             <FileDropZone isDragging={isDragging} />
           ) : (
             <>
@@ -185,6 +190,8 @@ export function AppShell() {
                 onToggleBatchCheckOutput={toggleBatchCheckOutput}
                 onToggleSelectAllBatchOriginals={toggleSelectAllBatchOriginals}
                 onToggleSelectAllBatchOutputs={toggleSelectAllBatchOutputs}
+                onDeleteOriginals={removeFiles}
+                onDeleteOutputs={removeOutputs}
               />
             </>
           )}
