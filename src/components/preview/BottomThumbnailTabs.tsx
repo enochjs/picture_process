@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
 import { toAssetUrl } from "@/lib/asset";
+import { processedOutputFileName } from "@/lib/outputFile";
 import type { ImageFile } from "@/types/image";
 import type { OperationStep, ProcessedOutput } from "@/types/operationRecord";
 
@@ -329,7 +330,7 @@ function OutputThumbnail({
       </div>
       <button
         type="button"
-        title={`${output.displayName}.jpg`}
+        title={processedOutputFileName(output)}
         onClick={onSelect}
         className={cn(
           "flex w-full flex-col gap-1 rounded-md border-2 bg-muted/50 p-1 text-left transition-colors",

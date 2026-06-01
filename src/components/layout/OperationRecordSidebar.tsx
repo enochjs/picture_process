@@ -16,6 +16,7 @@ import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
 import { toAssetUrl } from "@/lib/asset";
+import { processedOutputFileName } from "@/lib/outputFile";
 import { useImageStore, type PreviewSelection } from "@/stores/imageStore";
 import type { ImageFile } from "@/types/image";
 import type { OperationRecord, ProcessedOutput } from "@/types/operationRecord";
@@ -368,7 +369,7 @@ function RecordExpandedBody({
                       </div>
                       <div className="min-w-0 flex-1">
                         <p className="break-all text-[10px] leading-tight text-muted-foreground">
-                          {output.displayName}.jpg
+                          {processedOutputFileName(output)}
                         </p>
                         <p className="mt-0.5 text-[9px] text-muted-foreground/80">
                           {new Date(output.performedAt).toLocaleString("zh-CN")}

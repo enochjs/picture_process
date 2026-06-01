@@ -3,7 +3,7 @@ use std::io::Cursor;
 use std::path::Path;
 
 use image::codecs::jpeg::JpegEncoder;
-use image::{DynamicImage, ExtendedColorType, Rgb};
+use image::{DynamicImage, ExtendedColorType, ImageFormat, Rgb};
 use imageproc::geometric_transformations::{rotate_about_center, Interpolation};
 
 use crate::models::EditOperation;
@@ -23,6 +23,7 @@ pub fn apply_pipeline(
     for op in operations {
         image = match op {
             EditOperation::Rotate { angle } => apply_rotate(image, *angle),
+            EditOperation::Convert { .. } => image,
             EditOperation::Compress {
                 quality,
                 width,
@@ -51,11 +52,45 @@ pub fn apply_pipeline(
         };
     }
 
-    let quality = jpeg_quality.unwrap_or(85);
-    save_as_jpeg(&image, output_path, quality)?;
+    let output_format = resolve_output_format(operations);
+    save_image(
+        &image,
+        output_path,
+        &output_format,
+        jpeg_quality.unwrap_or(85),
+    )?;
 
     let size = std::fs::metadata(output_path).map_err(|e| e.to_string())?.len();
     Ok((image.width(), image.height(), size))
+}
+
+pub fn resolve_output_format(operations: &[EditOperation]) -> String {
+    for op in operations.iter().rev() {
+        if let EditOperation::Convert { format } = op {
+            if let Ok(normalized) = normalize_format(format) {
+                return normalized.to_string();
+            }
+        }
+    }
+    "jpeg".to_string()
+}
+
+pub fn format_file_extension(format: &str) -> &str {
+    match format {
+        "jpeg" => "jpg",
+        other => other,
+    }
+}
+
+pub fn normalize_format(format: &str) -> Result<&'static str, String> {
+    match format.trim().to_ascii_lowercase().as_str() {
+        "jpg" | "jpeg" => Ok("jpeg"),
+        "png" => Ok("png"),
+        "webp" => Ok("webp"),
+        "gif" => Ok("gif"),
+        "bmp" => Ok("bmp"),
+        other => Err(format!("unsupported format: {other}")),
+    }
 }
 
 fn apply_rotate(image: DynamicImage, angle_deg: i32) -> DynamicImage {
@@ -104,6 +139,30 @@ pub fn compute_target_size(
     }
 }
 
+fn save_image(
+    image: &DynamicImage,
+    output_path: &Path,
+    format: &str,
+    jpeg_quality: u8,
+) -> Result<(), String> {
+    match format {
+        "jpeg" => save_as_jpeg(image, output_path, jpeg_quality),
+        "png" => image
+            .save_with_format(output_path, ImageFormat::Png)
+            .map_err(|e| e.to_string()),
+        "webp" => image
+            .save_with_format(output_path, ImageFormat::WebP)
+            .map_err(|e| e.to_string()),
+        "gif" => image
+            .save_with_format(output_path, ImageFormat::Gif)
+            .map_err(|e| e.to_string()),
+        "bmp" => image
+            .save_with_format(output_path, ImageFormat::Bmp)
+            .map_err(|e| e.to_string()),
+        other => Err(format!("unsupported output format: {other}")),
+    }
+}
+
 fn save_as_jpeg(image: &DynamicImage, output_path: &Path, quality: u8) -> Result<(), String> {
     let rgb = image.to_rgb8();
     let (width, height) = rgb.dimensions();
@@ -118,7 +177,8 @@ fn save_as_jpeg(image: &DynamicImage, output_path: &Path, quality: u8) -> Result
 
 #[cfg(test)]
 mod tests {
-    use super::compute_target_size;
+    use super::{compute_target_size, normalize_format, resolve_output_format};
+    use crate::models::EditOperation;
 
     #[test]
     fn keeps_aspect_ratio_when_only_width_is_set() {
@@ -132,5 +192,25 @@ mod tests {
         let (width, height) = compute_target_size(4000, 3000, None, Some(1500));
         assert_eq!(width, 2000);
         assert_eq!(height, 1500);
+    }
+
+    #[test]
+    fn resolve_format_from_last_convert() {
+        let ops = vec![
+            EditOperation::Compress {
+                quality: 80,
+                width: None,
+                height: None,
+            },
+            EditOperation::Convert {
+                format: "png".into(),
+            },
+        ];
+        assert_eq!(resolve_output_format(&ops), "png");
+    }
+
+    #[test]
+    fn normalize_jpg_alias() {
+        assert_eq!(normalize_format("jpg").unwrap(), "jpeg");
     }
 }

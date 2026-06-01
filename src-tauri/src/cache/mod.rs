@@ -32,8 +32,19 @@ pub fn thumbnail_path(app: &AppHandle, source_path: &str) -> Result<PathBuf, Str
     Ok(thumbnails_dir(app)?.join(format!("{}.jpg", cache_key(source_path))))
 }
 
-pub fn preview_path(app: &AppHandle, source_path: &str, operations_key: &str) -> Result<PathBuf, String> {
-    Ok(previews_dir(app)?.join(format!("{}_{}.jpg", cache_key(source_path), operations_key)))
+pub fn preview_path(
+    app: &AppHandle,
+    source_path: &str,
+    operations_key: &str,
+    extension: &str,
+) -> Result<PathBuf, String> {
+    let ext = extension.trim_start_matches('.');
+    Ok(previews_dir(app)?.join(format!(
+        "{}_{}.{}",
+        cache_key(source_path),
+        operations_key,
+        ext
+    )))
 }
 
 fn cache_subdir(app: &AppHandle, name: &str) -> Result<PathBuf, String> {

@@ -29,6 +29,8 @@ export interface ProcessedOutput {
   displayName: string;
   previewPath: string;
   performedAt: number;
+  /** 输出格式，如 jpeg、png（旧数据可从 previewPath 推断） */
+  format?: string;
   /** 生成结果时的像素与体积（旧数据可能缺省） */
   width?: number;
   height?: number;

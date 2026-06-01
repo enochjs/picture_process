@@ -2,6 +2,7 @@ import { Loader2 } from "lucide-react";
 import { useImagePreview } from "@/hooks/useImagePreview";
 import { useImageStore } from "@/stores/imageStore";
 import { formatFileSize, toAssetUrl } from "@/lib/asset";
+import { processedOutputFileName } from "@/lib/outputFile";
 import type { ImageFile } from "@/types/image";
 import type { ProcessedOutput } from "@/types/operationRecord";
 
@@ -38,7 +39,7 @@ export function ImagePreview({ originalFile, outputPreview }: ImagePreviewProps)
         </div>
 
         <div className="shrink-0 border-t px-4 py-2 text-center text-sm text-muted-foreground">
-          {outputPreview.displayName}.jpg
+          {processedOutputFileName(outputPreview)}
           {w != null && h != null ? ` · ${w}×${h}` : ""}
           {size != null && size > 0 ? ` · ${formatFileSize(size)}` : ""}
           <span className="mt-1 block text-xs text-muted-foreground/90">

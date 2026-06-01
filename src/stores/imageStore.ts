@@ -1,12 +1,15 @@
 import { create } from "zustand";
-import type {
-  CompressOperation,
-  ImageEditState,
-  ImageFile,
-  RotateOperation,
+import {
+  normalizeImageFormat,
+  type CompressOperation,
+  type ConvertOperation,
+  type ImageEditState,
+  type ImageFile,
+  type RotateOperation,
 } from "@/types/image";
 import type { OperationRecord, OperationStep, ProcessedOutput } from "@/types/operationRecord";
 import { defaultRecordName } from "@/lib/naming";
+import { extensionFromPath } from "@/lib/outputFile";
 import {
   buildNextOperationStepMeta,
   getRecordOutputs,
@@ -48,6 +51,7 @@ interface ImageStore {
       sourceOutputId: string | null;
       displayName: string;
       previewPath: string;
+      format?: string;
       width?: number;
       height?: number;
       size?: number;
@@ -55,6 +59,7 @@ interface ImageStore {
   }) => string | null;
   mergeCompressIntoEditStates: (fileIds: string[], op: CompressOperation) => void;
   mergeRotateIntoEditStates: (fileIds: string[], op: RotateOperation) => void;
+  mergeConvertIntoEditStates: (fileIds: string[], op: ConvertOperation) => void;
   bumpPreviewRefresh: () => void;
   toggleBatchCheckOriginal: (fileId: string) => void;
   toggleBatchCheckOutput: (outputId: string) => void;
@@ -403,6 +408,10 @@ export const useImageStore = create<ImageStore>((set, get) => ({
       displayName: item.displayName,
       previewPath: item.previewPath,
       performedAt,
+      format:
+        item.format ??
+        normalizeImageFormat(extensionFromPath(item.previewPath)) ??
+        "jpeg",
       ...(item.width !== undefined ? { width: item.width } : {}),
       ...(item.height !== undefined ? { height: item.height } : {}),
       ...(item.size !== undefined ? { size: item.size } : {}),
@@ -460,6 +469,26 @@ export const useImageStore = create<ImageStore>((set, get) => ({
             op,
           ],
           draftRotate: op,
+        };
+      }
+      return { editStates: nextEditStates };
+    }),
+
+  mergeConvertIntoEditStates: (fileIds, op) =>
+    set((state) => {
+      const nextEditStates = { ...state.editStates };
+      for (const fileId of fileIds) {
+        const current = nextEditStates[fileId] ?? {
+          fileId,
+          appliedOperations: [],
+        };
+        nextEditStates[fileId] = {
+          ...current,
+          appliedOperations: [
+            ...current.appliedOperations.filter((item) => item.type !== "convert"),
+            op,
+          ],
+          draftConvert: op,
         };
       }
       return { editStates: nextEditStates };

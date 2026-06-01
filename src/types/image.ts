@@ -58,11 +58,45 @@ export interface ImageEditState {
   /** 表单草稿，切换图片时恢复，不触发预览 */
   draftCompress?: CompressOperation;
   draftRotate?: RotateOperation;
+  draftConvert?: ConvertOperation;
   previewPath?: string;
 }
 
 export type CompressOperation = Extract<EditOperation, { type: "compress" }>;
 export type RotateOperation = Extract<EditOperation, { type: "rotate" }>;
+export type ConvertOperation = Extract<EditOperation, { type: "convert" }>;
+
+export const TARGET_IMAGE_FORMATS = [
+  { value: "jpeg", label: "JPEG (.jpg)" },
+  { value: "png", label: "PNG (.png)" },
+  { value: "webp", label: "WebP (.webp)" },
+  { value: "gif", label: "GIF (.gif)" },
+  { value: "bmp", label: "BMP (.bmp)" },
+] as const;
+
+export type TargetImageFormat = (typeof TARGET_IMAGE_FORMATS)[number]["value"];
+
+export function normalizeImageFormat(format: string): TargetImageFormat | null {
+  const normalized = format.trim().toLowerCase().replace(/^\./, "");
+  const key = normalized === "jpg" ? "jpeg" : normalized;
+  return TARGET_IMAGE_FORMATS.some((item) => item.value === key)
+    ? (key as TargetImageFormat)
+    : null;
+}
+
+export function formatToFileExtension(format: string): string {
+  const normalized = normalizeImageFormat(format);
+  if (!normalized) {
+    return "jpg";
+  }
+  return normalized === "jpeg" ? "jpg" : normalized;
+}
+
+export function formatDisplayLabel(format: string): string {
+  const normalized = normalizeImageFormat(format);
+  const found = TARGET_IMAGE_FORMATS.find((item) => item.value === normalized);
+  return found?.label ?? format.toUpperCase();
+}
 
 export function normalizeRotateAngle(angle: number): number {
   const normalized = angle % 360;
@@ -134,5 +168,13 @@ export function getRotateOperation(
 ): RotateOperation | undefined {
   return operations.find(
     (operation): operation is RotateOperation => operation.type === "rotate",
+  );
+}
+
+export function getConvertOperation(
+  operations: EditOperation[],
+): ConvertOperation | undefined {
+  return operations.find(
+    (operation): operation is ConvertOperation => operation.type === "convert",
   );
 }

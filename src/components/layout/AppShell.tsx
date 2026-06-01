@@ -12,6 +12,11 @@ import { BottomThumbnailTabs } from "@/components/preview/BottomThumbnailTabs";
 import { EditorPanel } from "@/components/editor/EditorPanel";
 import { useExport } from "@/hooks/useExport";
 import { resolveExportTargets } from "@/lib/exportTargets";
+import {
+  imageFormatFromExtension,
+  processedOutputExtension,
+  processedOutputFileName,
+} from "@/lib/outputFile";
 import { findStepByOutputId } from "@/lib/operationSteps";
 import { toOutputEditSourceId } from "@/lib/outputEditSource";
 import {
@@ -100,14 +105,15 @@ export function AppShell() {
       return files.find((f) => f.id === previewSelection.fileId) ?? null;
     }
     if (previewSelection?.kind === "output" && selectedOutput && outputEditorMeta) {
+      const ext = processedOutputExtension(selectedOutput);
       return {
         id: toOutputEditSourceId(selectedOutput.id),
         path: selectedOutput.previewPath,
-        name: `${selectedOutput.displayName}.jpg`,
+        name: processedOutputFileName(selectedOutput),
         width: outputEditorMeta.w,
         height: outputEditorMeta.h,
         size: outputEditorMeta.s,
-        format: "jpeg",
+        format: imageFormatFromExtension(ext),
       };
     }
     return null;
@@ -196,13 +202,7 @@ export function AppShell() {
             </>
           )}
         </main>
-        <EditorPanel
-          file={editorFile}
-          disabled={!editorFile}
-          onExport={() => void exportImages()}
-          isExporting={isExporting}
-          canExport={canExport}
-        />
+        <EditorPanel file={editorFile} disabled={!editorFile} />
       </div>
 
       <footer className="flex h-7 shrink-0 items-center border-t px-4 text-xs text-muted-foreground">
@@ -212,7 +212,7 @@ export function AppShell() {
           </button>
         ) : selectedOutput ? (
           <>
-            {selectedOutput.displayName}.jpg
+            {processedOutputFileName(selectedOutput)}
             {selectedOutput.width != null && selectedOutput.height != null
               ? ` · ${selectedOutput.width}×${selectedOutput.height}`
               : outputEditorMeta

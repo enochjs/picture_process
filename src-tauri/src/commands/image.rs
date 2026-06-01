@@ -3,7 +3,7 @@ use tauri::AppHandle;
 use crate::cache;
 use crate::export;
 use crate::models::{EditOperation, ExportItem, ExportOptions, ExportResult, PreviewResult};
-use crate::services::{apply_pipeline, create_preview, create_thumbnail};
+use crate::services::{apply_pipeline, create_preview, create_thumbnail, resolve_output_format};
 
 #[tauri::command]
 pub fn generate_thumbnail(app: AppHandle, path: String) -> Result<String, String> {
@@ -33,7 +33,9 @@ fn generate_preview_inner(
         )
     };
 
-    let output = cache::preview_path(app, path, &operations_key)?;
+    let output_format = resolve_output_format(operations);
+    let extension = crate::services::format_file_extension(&output_format);
+    let output = cache::preview_path(app, path, &operations_key, extension)?;
 
     let (width, height, size) = if operations.is_empty() {
         create_preview(path, &output)?

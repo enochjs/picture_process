@@ -1,4 +1,8 @@
 import { stripExtension } from "@/lib/naming";
+import {
+  processedOutputFileName,
+  resolveExtensionFromOperations,
+} from "@/lib/outputFile";
 import type { PreviewSelection } from "@/stores/imageStore";
 import type { EditOperation, ImageEditState, ImageFile } from "@/types/image";
 import type { ProcessedOutput } from "@/types/operationRecord";
@@ -15,7 +19,9 @@ function buildOriginalTarget(
 ): ExportTarget {
   const operations = editStates[file.id]?.appliedOperations ?? [];
   const outputName =
-    operations.length > 0 ? `${stripExtension(file.name)}.jpg` : file.name;
+    operations.length > 0
+      ? `${stripExtension(file.name)}.${resolveExtensionFromOperations(operations)}`
+      : file.name;
 
   return {
     sourcePath: file.path,
@@ -28,7 +34,7 @@ function buildOutputTarget(output: ProcessedOutput): ExportTarget {
   return {
     sourcePath: output.previewPath,
     operations: [],
-    outputName: `${output.displayName}.jpg`,
+    outputName: processedOutputFileName(output),
   };
 }
 
