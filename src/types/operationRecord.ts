@@ -1,11 +1,13 @@
 import type { ImageFile } from "@/types/image";
 
-/** 单次确认操作产生的一批结果（对应底部一个「操作N(来源)」Tab） */
+/** 单次确认操作产生的一批结果（对应底部一个操作 Tab） */
 export interface OperationStep {
   id: string;
-  /** 批次内序号：1、2、3… */
+  /** 批次内全局序号：1、2、3… */
   stepNumber: number;
-  /** 如「操作1(原始)」「操作2(操作1)」 */
+  /** 同操作类型下的序号，如第 1 次压缩 → 1 */
+  operationIndex: number;
+  /** 如「压缩1[原始](2)」「压缩2[压缩1](1)」 */
   label: string;
   /** 操作类型，如「压缩」 */
   operationName: string;

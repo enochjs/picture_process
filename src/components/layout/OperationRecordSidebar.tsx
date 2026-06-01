@@ -243,9 +243,6 @@ function RecordExpandedBody({
               <div key={step.id}>
                 <p className="mb-1 px-1 text-[10px] font-medium text-foreground/80">
                   {step.label}
-                  <span className="ml-1 font-normal text-muted-foreground">
-                    · {step.operationName}
-                  </span>
                 </p>
                 <div className="flex flex-col gap-2">
                   {step.outputs.map((output) => (

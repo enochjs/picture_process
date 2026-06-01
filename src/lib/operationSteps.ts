@@ -39,18 +39,33 @@ export function buildNextOperationStepMeta(
   sourceStepId: string | null,
   operationName: string,
   performedAt: number,
-): Pick<OperationStep, "stepNumber" | "label" | "sourceStepId" | "operationName" | "performedAt"> {
+  outputCount: number,
+): Pick<
+  OperationStep,
+  "stepNumber" | "operationIndex" | "label" | "sourceStepId" | "operationName" | "performedAt"
+> {
   const stepNumber = record.operationSteps.length + 1;
+  const operationIndex =
+    record.operationSteps.filter((step) => step.operationName === operationName).length +
+    1;
   const sourceStep = sourceStepId
     ? findStepById(record, sourceStepId)
     : undefined;
 
   return {
     stepNumber,
-    label: buildOperationStepLabel(
-      stepNumber,
-      sourceStep?.stepNumber ?? null,
-    ),
+    operationIndex,
+    label: buildOperationStepLabel({
+      operationName,
+      operationIndex,
+      sourceStep: sourceStep
+        ? {
+            operationName: sourceStep.operationName,
+            operationIndex: sourceStep.operationIndex,
+          }
+        : null,
+      outputCount,
+    }),
     sourceStepId,
     operationName,
     performedAt,

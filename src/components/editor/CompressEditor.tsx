@@ -468,7 +468,7 @@ export function CompressEditor({ file }: CompressEditorProps) {
         {isOutputEditSourceId(file.id) ? (
           <p className="mt-2 text-foreground/90">
             当前为操作后结果：点击「确定」将直接压缩并写入新的操作 Tab（如
-            操作2(操作1)），不会加入「原始」列表。
+            压缩2[压缩1](1)），不会加入「原始」列表。
           </p>
         ) : null}
       </div>

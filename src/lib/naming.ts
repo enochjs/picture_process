@@ -30,14 +30,25 @@ export function formatOperationTime(d: Date): string {
   );
 }
 
-/** 如 操作1(原始)、操作2(操作1) */
-export function buildOperationStepLabel(
-  stepNumber: number,
-  sourceStepNumber: number | null,
+/** 如 压缩1[原始](2)、压缩2[压缩1](1) */
+export function buildOperationStepLabel(input: {
+  operationName: string;
+  operationIndex: number;
+  sourceStep: { operationName: string; operationIndex: number } | null;
+  outputCount: number;
+}): string {
+  const source = input.sourceStep
+    ? `${input.sourceStep.operationName}${input.sourceStep.operationIndex}`
+    : "原始";
+  return `${input.operationName}${input.operationIndex}[${source}](${input.outputCount})`;
+}
+
+/** 步骤在 Tab / 来源引用中的短名，如 压缩1 */
+export function formatOperationStepRef(
+  operationName: string,
+  operationIndex: number,
 ): string {
-  const source =
-    sourceStepNumber === null ? "原始" : `操作${sourceStepNumber}`;
-  return `操作${stepNumber}(${source})`;
+  return `${operationName}${operationIndex}`;
 }
 
 export function defaultRecordName(createdAt: number): string {

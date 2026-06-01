@@ -126,7 +126,7 @@ export function BottomThumbnailTabs({
                 className="max-w-40 truncate text-xs px-3"
                 title={step.label}
               >
-                {step.label} ({step.outputs.length})
+                {step.label}
               </TabsTrigger>
             ))}
           </TabsList>

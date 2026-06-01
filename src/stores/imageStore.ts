@@ -248,6 +248,7 @@ export const useImageStore = create<ImageStore>((set, get) => ({
       sourceStepId,
       operationName,
       performedAt,
+      items.length,
     );
 
     const outputs: ProcessedOutput[] = items.map((item) => ({

@@ -63,7 +63,7 @@ interface ImageEditState {
 1. **每次导入**生成一条 `OperationRecord`（一批原图），默认名称 `批次 yyyy-MM-dd HH:mm:ss`，用户可改名。
 2. **左侧**为操作记录列表；展开后分两块：**原始图片**、**操作后**（缩略图与说明）。
 3. **底部 Tab**：点击「原始」→ `selectOriginalFile`；点击「操作后」某条 → `selectOutputPreview`。**「原始」与「操作后」的复选框分两套状态**（`batchCheckedOriginalIds` / `batchCheckedOutputIds`），互不联动；压缩批量仅看「原始」Tab 勾选。
-4. **对操作后二次压缩**：虚拟 id 前缀见 `src/lib/outputEditSource.ts`；「确定」时直接对 `previewPath` 执行压缩并写入新操作 Tab（如 `操作2(操作1)`），不加入「原始」列表。压缩成功后调用 `clearBatchChecks()` 清空底部批量勾选。
+4. **对操作后二次压缩**：虚拟 id 前缀见 `src/lib/outputEditSource.ts`；「确定」时直接对 `previewPath` 执行压缩并写入新操作 Tab（如 `压缩2[压缩1](1)`），不加入「原始」列表。Tab 命名：`操作名序号[来源](图片数)`。压缩成功后调用 `clearBatchChecks()` 清空底部批量勾选。
 5. **操作后命名**：`操作名_原图主文件名_yyyyMMddHHmmss`（见 `src/lib/naming.ts`），确认压缩成功后会追加到 `outputs`（可带 `width`/`height`/`size`）。
 
 ## 参考实现
