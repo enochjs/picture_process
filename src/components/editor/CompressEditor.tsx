@@ -14,7 +14,7 @@ import {
   toOutputEditSourceId,
 } from "@/lib/outputEditSource";
 import { getRecordOutputs, resolveSourceStepIdForOutputs } from "@/lib/operationSteps";
-import { useImageStore } from "@/stores/imageStore";
+import { useImageStore, type PreviewSelection } from "@/stores/imageStore";
 import {
   computeTargetSize,
   getCompressOperation,
@@ -24,17 +24,80 @@ import {
 } from "@/types/image";
 import type { ProcessedOutput } from "@/types/operationRecord";
 
-function resolveOutputCompressTargets(
-  recordOutputs: ProcessedOutput[],
-  batchCheckedOutputIds: Record<string, boolean>,
-  currentOutputId: string,
-): ProcessedOutput[] {
-  const checked = recordOutputs.filter((o) => batchCheckedOutputIds[o.id]);
+function resolveOriginalCompressTargetIds(
+  recordFiles: ImageFile[],
+  batchCheckedOriginalIds: Record<string, boolean>,
+  previewFileId: string,
+): string[] {
+  const checked = recordFiles.filter((f) => batchCheckedOriginalIds[f.id]);
   if (checked.length >= 2) {
-    return checked;
+    return checked.map((f) => f.id);
   }
-  const current = recordOutputs.find((o) => o.id === currentOutputId);
-  return current ? [current] : [];
+  if (checked.length === 1) {
+    return [checked[0]!.id];
+  }
+  return [previewFileId];
+}
+
+type CompressContext =
+  | { kind: "original"; targetIds: string[] }
+  | { kind: "output"; targets: ProcessedOutput[] };
+
+/** 勾选原图优先于预览中的操作后结果 */
+function resolveCompressContext(input: {
+  recordFiles: ImageFile[];
+  recordOutputs: ProcessedOutput[];
+  batchCheckedOriginalIds: Record<string, boolean>;
+  batchCheckedOutputIds: Record<string, boolean>;
+  previewSelection: PreviewSelection | null;
+  editorFileId: string;
+}): CompressContext {
+  const {
+    recordFiles,
+    recordOutputs,
+    batchCheckedOriginalIds,
+    batchCheckedOutputIds,
+    previewSelection,
+    editorFileId,
+  } = input;
+
+  const checkedOriginals = recordFiles.filter((f) => batchCheckedOriginalIds[f.id]);
+  if (checkedOriginals.length > 0) {
+    return {
+      kind: "original",
+      targetIds: resolveOriginalCompressTargetIds(
+        recordFiles,
+        batchCheckedOriginalIds,
+        previewSelection?.kind === "file" ? previewSelection.fileId : recordFiles[0]?.id ?? editorFileId,
+      ),
+    };
+  }
+
+  const checkedOutputs = recordOutputs.filter((o) => batchCheckedOutputIds[o.id]);
+  if (checkedOutputs.length > 0) {
+    return {
+      kind: "output",
+      targets:
+        checkedOutputs.length >= 2 ? checkedOutputs : [checkedOutputs[0]!],
+    };
+  }
+
+  if (previewSelection?.kind === "file") {
+    return { kind: "original", targetIds: [previewSelection.fileId] };
+  }
+
+  if (previewSelection?.kind === "output") {
+    const output = recordOutputs.find((o) => o.id === previewSelection.outputId);
+    return { kind: "output", targets: output ? [output] : [] };
+  }
+
+  if (!isOutputEditSourceId(editorFileId)) {
+    return { kind: "original", targetIds: [editorFileId] };
+  }
+
+  const outputId = parseOutputEditSourceId(editorFileId);
+  const output = recordOutputs.find((o) => o.id === outputId);
+  return { kind: "output", targets: output ? [output] : [] };
 }
 
 interface CompressEditorProps {
@@ -89,6 +152,7 @@ export function CompressEditor({ file }: CompressEditorProps) {
   const previewLoadingByFileId = useImageStore((s) => s.previewLoadingByFileId);
   const batchCheckedOriginalIds = useImageStore((s) => s.batchCheckedOriginalIds);
   const batchCheckedOutputIds = useImageStore((s) => s.batchCheckedOutputIds);
+  const previewSelection = useImageStore((s) => s.previewSelection);
   const selectedRecordId = useImageStore((s) => s.selectedRecordId);
   const records = useImageStore((s) => s.records);
   const editState = useImageStore((s) =>
@@ -155,24 +219,32 @@ export function CompressEditor({ file }: CompressEditorProps) {
     return record ? getRecordOutputs(record) : [];
   }, [records, selectedRecordId]);
 
-  const resolvedTargetIds = useMemo(() => {
-    if (isOutputEditSourceId(file.id)) {
-      const outputId = parseOutputEditSourceId(file.id);
-      if (!outputId) {
-        return [file.id];
-      }
-      const targets = resolveOutputCompressTargets(
+  const compressContext = useMemo(
+    () =>
+      resolveCompressContext({
+        recordFiles,
         recordOutputs,
+        batchCheckedOriginalIds,
         batchCheckedOutputIds,
-        outputId,
-      );
-      return targets.length >= 2
-        ? targets.map((o) => toOutputEditSourceId(o.id))
-        : [file.id];
+        previewSelection,
+        editorFileId: file.id,
+      }),
+    [
+      recordFiles,
+      recordOutputs,
+      batchCheckedOriginalIds,
+      batchCheckedOutputIds,
+      previewSelection,
+      file.id,
+    ],
+  );
+
+  const resolvedTargetIds = useMemo(() => {
+    if (compressContext.kind === "original") {
+      return compressContext.targetIds;
     }
-    const inRecord = recordFiles.filter((f) => batchCheckedOriginalIds[f.id]);
-    return inRecord.length >= 2 ? inRecord.map((f) => f.id) : [file.id];
-  }, [recordFiles, recordOutputs, batchCheckedOriginalIds, batchCheckedOutputIds, file.id]);
+    return compressContext.targets.map((output) => toOutputEditSourceId(output.id));
+  }, [compressContext]);
 
   const [confirmBusy, setConfirmBusy] = useState(false);
   const isBusy =
@@ -184,24 +256,20 @@ export function CompressEditor({ file }: CompressEditorProps) {
       return;
     }
 
-    const fromOutputId = parseOutputEditSourceId(file.id);
-    if (fromOutputId) {
+    if (compressContext.kind === "output") {
+      const outputTargets = compressContext.targets;
       const recordId = selectedRecordId;
       if (!recordId) {
         toast.error("未选择批次");
         return;
       }
 
-      const outputTargets = resolveOutputCompressTargets(
-        recordOutputs,
-        batchCheckedOutputIds,
-        fromOutputId,
-      );
-
       if (outputTargets.length === 0) {
         toast.error("找不到该操作结果");
         return;
       }
+
+      const fallbackOutputId = outputTargets[0]?.id ?? "";
 
       const loadingKeys = outputTargets.map((output) => toOutputEditSourceId(output.id));
       const tid = toast.loading(
@@ -256,7 +324,11 @@ export function CompressEditor({ file }: CompressEditorProps) {
           .getState()
           .records.find((entry) => entry.id === recordId);
         const sourceStepId = record
-          ? resolveSourceStepIdForOutputs(record, outputTargets, fromOutputId)
+          ? resolveSourceStepIdForOutputs(
+              record,
+              outputTargets,
+              fallbackOutputId,
+            )
           : null;
 
         const stepId = useImageStore.getState().appendOperationStep({
@@ -300,8 +372,7 @@ export function CompressEditor({ file }: CompressEditorProps) {
       return;
     }
 
-    const inRecord = recordFiles.filter((f) => batchCheckedOriginalIds[f.id]);
-    const targetIds = inRecord.length >= 2 ? inRecord.map((f) => f.id) : [file.id];
+    const targetIds = compressContext.targetIds;
     const recordFilesForLoop = recordFiles;
 
     mergeCompressIntoEditStates(targetIds, pendingOperation);
@@ -462,10 +533,9 @@ export function CompressEditor({ file }: CompressEditorProps) {
         )}
         <p className="mt-2">调整参数后需点击「确定」才会更新预览</p>
         <p className="mt-2">
-          「原始」Tab 勾选 ≥2 张时，「确定」将批量处理这些原图；「操作后」Tab 勾选 ≥2
-          张时，将直接基于操作结果批量压缩。
+          勾选原图时优先压缩原图（即使预览在操作后）；勾选 1 张以勾选为准，≥2 张批量；未勾选时用当前预览。
         </p>
-        {isOutputEditSourceId(file.id) ? (
+        {compressContext.kind === "output" ? (
           <p className="mt-2 text-foreground/90">
             当前为操作后结果：点击「确定」将直接压缩并写入新的操作 Tab（如
             压缩2[压缩1](1)），不会加入「原始」列表。
