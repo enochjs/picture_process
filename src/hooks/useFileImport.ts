@@ -13,18 +13,7 @@ export function useFileImport() {
     async (paths: string[]) => {
       const uniquePaths = [...new Set(paths)];
 
-      if (importInFlightRef.current) {
-        return;
-      }
-
-      const existingPaths = new Set(
-        useImageStore
-          .getState()
-          .records.flatMap((record) => record.files.map((f) => f.path)),
-      );
-      const newPaths = uniquePaths.filter((path) => !existingPaths.has(path));
-
-      if (newPaths.length === 0) {
+      if (importInFlightRef.current || uniquePaths.length === 0) {
         return;
       }
 
@@ -33,7 +22,7 @@ export function useFileImport() {
       setError(null);
 
       try {
-        const files = await importFiles(newPaths);
+        const files = await importFiles(uniquePaths);
         if (files.length > 0) {
           createRecordWithFiles(files);
         }
