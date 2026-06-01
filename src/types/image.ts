@@ -57,10 +57,31 @@ export interface ImageEditState {
   appliedOperations: EditOperation[];
   /** 表单草稿，切换图片时恢复，不触发预览 */
   draftCompress?: CompressOperation;
+  draftRotate?: RotateOperation;
   previewPath?: string;
 }
 
 export type CompressOperation = Extract<EditOperation, { type: "compress" }>;
+export type RotateOperation = Extract<EditOperation, { type: "rotate" }>;
+
+export function normalizeRotateAngle(angle: number): number {
+  const normalized = angle % 360;
+  return normalized < 0 ? normalized + 360 : normalized;
+}
+
+export function parseRotateAngleInput(value: string): number | null {
+  const trimmed = value.trim();
+  if (!trimmed) {
+    return null;
+  }
+
+  const parsed = Number.parseInt(trimmed, 10);
+  if (!Number.isFinite(parsed)) {
+    return null;
+  }
+
+  return parsed;
+}
 
 export function computeTargetSize(
   originalWidth: number,
@@ -105,5 +126,13 @@ export function getCompressOperation(
 ): CompressOperation | undefined {
   return operations.find(
     (operation): operation is CompressOperation => operation.type === "compress",
+  );
+}
+
+export function getRotateOperation(
+  operations: EditOperation[],
+): RotateOperation | undefined {
+  return operations.find(
+    (operation): operation is RotateOperation => operation.type === "rotate",
   );
 }

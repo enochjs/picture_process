@@ -1,8 +1,10 @@
+use std::f32::consts::PI;
 use std::io::Cursor;
 use std::path::Path;
 
 use image::codecs::jpeg::JpegEncoder;
-use image::{DynamicImage, ExtendedColorType};
+use image::{DynamicImage, ExtendedColorType, Rgb};
+use imageproc::geometric_transformations::{rotate_about_center, Interpolation};
 
 use crate::models::EditOperation;
 
@@ -20,6 +22,7 @@ pub fn apply_pipeline(
 
     for op in operations {
         image = match op {
+            EditOperation::Rotate { angle } => apply_rotate(image, *angle),
             EditOperation::Compress {
                 quality,
                 width,
@@ -53,6 +56,30 @@ pub fn apply_pipeline(
 
     let size = std::fs::metadata(output_path).map_err(|e| e.to_string())?.len();
     Ok((image.width(), image.height(), size))
+}
+
+fn apply_rotate(image: DynamicImage, angle_deg: i32) -> DynamicImage {
+    let normalized = angle_deg.rem_euclid(360);
+    if normalized == 0 {
+        return image;
+    }
+
+    match normalized {
+        90 => image.rotate90(),
+        180 => image.rotate180(),
+        270 => image.rotate270(),
+        _ => {
+            let rgb = image.to_rgb8();
+            let radians = (normalized as f32) * PI / 180.0;
+            let rotated = rotate_about_center(
+                &rgb,
+                radians,
+                Interpolation::Bilinear,
+                Rgb([255, 255, 255]),
+            );
+            DynamicImage::ImageRgb8(rotated)
+        }
+    }
 }
 
 pub fn compute_target_size(

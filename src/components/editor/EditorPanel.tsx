@@ -3,6 +3,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { FolderOpen, Loader2 } from "lucide-react";
 import { CompressEditor } from "@/components/editor/CompressEditor";
+import { RotateEditor } from "@/components/editor/RotateEditor";
 import type { ImageFile } from "@/types/image";
 
 interface EditorPanelProps {
@@ -58,6 +59,8 @@ export function EditorPanel({
           >
             {tab.value === "compress" && file ? (
               <CompressEditor file={file} />
+            ) : tab.value === "rotate" && file ? (
+              <RotateEditor file={file} />
             ) : (
               <div className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
                 {tab.label} 功能待实现

@@ -3,6 +3,7 @@ import type {
   CompressOperation,
   ImageEditState,
   ImageFile,
+  RotateOperation,
 } from "@/types/image";
 import type { OperationRecord, OperationStep, ProcessedOutput } from "@/types/operationRecord";
 import { defaultRecordName } from "@/lib/naming";
@@ -53,6 +54,7 @@ interface ImageStore {
     }>;
   }) => string | null;
   mergeCompressIntoEditStates: (fileIds: string[], op: CompressOperation) => void;
+  mergeRotateIntoEditStates: (fileIds: string[], op: RotateOperation) => void;
   bumpPreviewRefresh: () => void;
   toggleBatchCheckOriginal: (fileId: string) => void;
   toggleBatchCheckOutput: (outputId: string) => void;
@@ -438,6 +440,26 @@ export const useImageStore = create<ImageStore>((set, get) => ({
             op,
           ],
           draftCompress: op,
+        };
+      }
+      return { editStates: nextEditStates };
+    }),
+
+  mergeRotateIntoEditStates: (fileIds, op) =>
+    set((state) => {
+      const nextEditStates = { ...state.editStates };
+      for (const fileId of fileIds) {
+        const current = nextEditStates[fileId] ?? {
+          fileId,
+          appliedOperations: [],
+        };
+        nextEditStates[fileId] = {
+          ...current,
+          appliedOperations: [
+            ...current.appliedOperations.filter((item) => item.type !== "rotate"),
+            op,
+          ],
+          draftRotate: op,
         };
       }
       return { editStates: nextEditStates };
