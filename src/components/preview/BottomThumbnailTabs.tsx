@@ -173,21 +173,23 @@ export function BottomThumbnailTabs({
                 已选 {selectedCount} / {totalCount}
               </span>
             ) : null}
-            <Checkbox
-              checked={allSelected}
-              indeterminate={someSelected}
-              disabled={selectAllDisabled}
-              onCheckedChange={handleToggleSelectAll}
-              aria-label={isOriginalsTab ? "全选原图" : "全选当前操作结果"}
-            />
             <Button
               type="button"
               variant="ghost"
               size="sm"
-              className="h-6 px-1.5 text-[10px] text-muted-foreground"
+              className="h-6 gap-1 px-1.5 text-[10px] text-muted-foreground"
               disabled={selectAllDisabled}
               onClick={handleToggleSelectAll}
+              aria-label={isOriginalsTab ? "全选原图" : "全选当前操作结果"}
             >
+              <Checkbox
+                checked={allSelected}
+                indeterminate={someSelected}
+                disabled={selectAllDisabled}
+                tabIndex={-1}
+                aria-hidden
+                className="pointer-events-none"
+              />
               {allSelected ? "取消全选" : "全选"}
             </Button>
             <Button
