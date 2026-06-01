@@ -35,3 +35,11 @@ export async function exportBatch(
 export async function pickOutputDirectory(): Promise<string | null> {
   return invoke<string | null>("pick_output_directory");
 }
+
+export async function loadImageSession(): Promise<string | null> {
+  return invoke<string | null>("load_image_session");
+}
+
+export async function saveImageSession(payload: string): Promise<void> {
+  return invoke("save_image_session", { payload });
+}
