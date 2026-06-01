@@ -33,6 +33,7 @@ interface ImageStore {
   selectOriginalFile: (fileId: string) => void;
   selectOutputPreview: (outputId: string) => void;
   renameRecord: (recordId: string, name: string) => void;
+  removeRecord: (recordId: string) => void;
   setRecordExpanded: (recordId: string, expanded: boolean) => void;
   appendOperationStep: (payload: {
     recordId: string;
@@ -218,6 +219,75 @@ export const useImageStore = create<ImageStore>((set, get) => ({
         record.id === recordId ? { ...record, name: name.trim() || record.name } : record,
       ),
     })),
+
+  removeRecord: (recordId) =>
+    set((state) => {
+      const record = state.records.find((entry) => entry.id === recordId);
+      if (!record) {
+        return state;
+      }
+
+      const fileIds = new Set(record.files.map((file) => file.id));
+      const outputIds = new Set(getRecordOutputs(record).map((output) => output.id));
+
+      const editStates = Object.fromEntries(
+        Object.entries(state.editStates).filter(([fileId]) => !fileIds.has(fileId)),
+      );
+      const previewLoadingByFileId = Object.fromEntries(
+        Object.entries(state.previewLoadingByFileId).filter(
+          ([fileId]) => !fileIds.has(fileId),
+        ),
+      );
+      const batchCheckedOriginalIds = Object.fromEntries(
+        Object.entries(state.batchCheckedOriginalIds).filter(
+          ([fileId]) => !fileIds.has(fileId),
+        ),
+      );
+      const batchCheckedOutputIds = Object.fromEntries(
+        Object.entries(state.batchCheckedOutputIds).filter(
+          ([outputId]) => !outputIds.has(outputId),
+        ),
+      );
+      const { [recordId]: _, ...expandedRecordIds } = state.expandedRecordIds;
+      const records = state.records.filter((entry) => entry.id !== recordId);
+
+      const wasSelected = state.selectedRecordId === recordId;
+      let selectedRecordId = state.selectedRecordId;
+      let previewSelection = state.previewSelection;
+
+      if (wasSelected) {
+        selectedRecordId = records[0]?.id ?? null;
+        const first = records[0]?.files[0];
+        previewSelection = first ? { kind: "file", fileId: first.id } : null;
+      } else if (previewSelection) {
+        if (
+          previewSelection.kind === "file" &&
+          fileIds.has(previewSelection.fileId)
+        ) {
+          const current = records.find((entry) => entry.id === selectedRecordId);
+          const nextFile = current?.files[0];
+          previewSelection = nextFile ? { kind: "file", fileId: nextFile.id } : null;
+        } else if (
+          previewSelection.kind === "output" &&
+          outputIds.has(previewSelection.outputId)
+        ) {
+          const current = records.find((entry) => entry.id === selectedRecordId);
+          const nextFile = current?.files[0];
+          previewSelection = nextFile ? { kind: "file", fileId: nextFile.id } : null;
+        }
+      }
+
+      return {
+        records,
+        editStates,
+        previewLoadingByFileId,
+        batchCheckedOriginalIds: wasSelected ? {} : batchCheckedOriginalIds,
+        batchCheckedOutputIds: wasSelected ? {} : batchCheckedOutputIds,
+        expandedRecordIds,
+        selectedRecordId,
+        previewSelection,
+      };
+    }),
 
   setRecordExpanded: (recordId, expanded) =>
     set((state) => ({

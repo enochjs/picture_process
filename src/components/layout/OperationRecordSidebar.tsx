@@ -1,5 +1,16 @@
 import { useCallback, useMemo, useState } from "react";
-import { ChevronDown, ChevronRight, Pencil } from "lucide-react";
+import { ChevronDown, ChevronRight, Pencil, Trash2 } from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogMedia,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -30,10 +41,13 @@ export function OperationRecordSidebar() {
   const selectOriginalFile = useImageStore((s) => s.selectOriginalFile);
   const selectOutputPreview = useImageStore((s) => s.selectOutputPreview);
   const renameRecord = useImageStore((s) => s.renameRecord);
+  const removeRecord = useImageStore((s) => s.removeRecord);
   const setRecordExpanded = useImageStore((s) => s.setRecordExpanded);
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editValue, setEditValue] = useState("");
+  const [deleteTarget, setDeleteTarget] = useState<OperationRecord | null>(null);
+  const [deleteStep, setDeleteStep] = useState<1 | 2>(1);
 
   const sortedRecords = useMemo(
     () => [...records].sort((a, b) => b.createdAt - a.createdAt),
@@ -52,6 +66,27 @@ export function OperationRecordSidebar() {
     setEditingId(null);
   }, [editingId, editValue, renameRecord]);
 
+  const openDeleteDialog = useCallback((record: OperationRecord) => {
+    setDeleteTarget(record);
+    setDeleteStep(1);
+  }, []);
+
+  const closeDeleteDialog = useCallback(() => {
+    setDeleteTarget(null);
+    setDeleteStep(1);
+  }, []);
+
+  const confirmDelete = useCallback(() => {
+    if (!deleteTarget) {
+      return;
+    }
+    if (editingId === deleteTarget.id) {
+      setEditingId(null);
+    }
+    removeRecord(deleteTarget.id);
+    closeDeleteDialog();
+  }, [closeDeleteDialog, deleteTarget, editingId, removeRecord]);
+
   const toggleExpand = useCallback(
     (recordId: string) => {
       const next = !(expandedRecordIds[recordId] ?? false);
@@ -62,23 +97,33 @@ export function OperationRecordSidebar() {
 
   if (records.length === 0) {
     return (
-      <aside className="flex w-64 shrink-0 flex-col border-r">
-        <div className="border-b px-3 py-2">
-          <p className="text-xs font-medium text-muted-foreground">操作记录</p>
-        </div>
-        <div className="flex flex-1 items-center justify-center p-4 text-center text-xs text-muted-foreground">
-          导入图片后将在此生成批次记录
-        </div>
-      </aside>
+      <>
+        <aside className="flex w-64 shrink-0 flex-col border-r">
+          <div className="border-b px-3 py-2">
+            <p className="text-xs font-medium text-muted-foreground">操作记录</p>
+          </div>
+          <div className="flex flex-1 items-center justify-center p-4 text-center text-xs text-muted-foreground">
+            导入图片后将在此生成批次记录
+          </div>
+        </aside>
+        <DeleteRecordDialog
+          record={deleteTarget}
+          step={deleteStep}
+          onStepChange={setDeleteStep}
+          onClose={closeDeleteDialog}
+          onConfirm={confirmDelete}
+        />
+      </>
     );
   }
 
   return (
+    <>
     <aside className="flex w-64 shrink-0 flex-col border-r">
       <div className="border-b px-3 py-2">
         <p className="text-xs font-medium text-muted-foreground">操作记录</p>
         <p className="mt-0.5 text-[10px] text-muted-foreground">
-          可改名 · 展开查看原图与结果
+          可改名 · 可删除 · 展开查看原图与结果
         </p>
       </div>
       <ScrollArea className="flex-1">
@@ -148,8 +193,22 @@ export function OperationRecordSidebar() {
                                 e.stopPropagation();
                                 startRename(record);
                               }}
+                              aria-label="重命名批次"
                             >
                               <Pencil className="size-3" />
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              className="size-6 shrink-0 text-destructive opacity-60 hover:bg-destructive/10 hover:text-destructive hover:opacity-100"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                openDeleteDialog(record);
+                              }}
+                              aria-label="删除批次"
+                            >
+                              <Trash2 className="size-3" />
                             </Button>
                           </div>
                         )}
@@ -181,6 +240,87 @@ export function OperationRecordSidebar() {
         </div>
       </ScrollArea>
     </aside>
+    <DeleteRecordDialog
+      record={deleteTarget}
+      step={deleteStep}
+      onStepChange={setDeleteStep}
+      onClose={closeDeleteDialog}
+      onConfirm={confirmDelete}
+    />
+    </>
+  );
+}
+
+function DeleteRecordDialog({
+  record,
+  step,
+  onStepChange,
+  onClose,
+  onConfirm,
+}: {
+  record: OperationRecord | null;
+  step: 1 | 2;
+  onStepChange: (step: 1 | 2) => void;
+  onClose: () => void;
+  onConfirm: () => void;
+}) {
+  const operationCount = record?.operationSteps.length ?? 0;
+
+  return (
+    <AlertDialog
+      open={record !== null}
+      onOpenChange={(open) => {
+        if (!open) {
+          onClose();
+        }
+      }}
+    >
+      <AlertDialogContent>
+        {step === 1 ? (
+          <>
+            <AlertDialogHeader>
+              <AlertDialogMedia className="bg-destructive/10 text-destructive">
+                <Trash2 />
+              </AlertDialogMedia>
+              <AlertDialogTitle>删除批次？</AlertDialogTitle>
+              <AlertDialogDescription>
+                将删除批次「{record?.name}」，包含 {record?.files.length ?? 0} 张原图
+                {operationCount > 0 ? `及 ${operationCount} 次操作结果` : ""}。此操作不可撤销。
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>取消</AlertDialogCancel>
+              <AlertDialogAction
+                variant="destructive"
+                onClick={() => onStepChange(2)}
+              >
+                继续删除
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </>
+        ) : (
+          <>
+            <AlertDialogHeader>
+              <AlertDialogMedia className="bg-destructive/10 text-destructive">
+                <Trash2 />
+              </AlertDialogMedia>
+              <AlertDialogTitle>再次确认删除</AlertDialogTitle>
+              <AlertDialogDescription>
+                请再次确认删除批次「{record?.name}」。删除后无法恢复。
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <Button type="button" variant="outline" onClick={() => onStepChange(1)}>
+                返回
+              </Button>
+              <AlertDialogAction variant="destructive" onClick={onConfirm}>
+                确认删除
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </>
+        )}
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
 
