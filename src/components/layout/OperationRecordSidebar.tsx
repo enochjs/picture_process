@@ -235,39 +235,50 @@ function RecordExpandedBody({
         <p className="mb-1.5 px-1 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
           操作后
         </p>
-        {record.outputs.length === 0 ? (
+        {record.operationSteps.length === 0 ? (
           <p className="px-1 text-[10px] text-muted-foreground">暂无（确认编辑后出现）</p>
         ) : (
-          <div className="flex flex-col gap-2">
-            {record.outputs.map((output) => (
-              <button
-                key={output.id}
-                type="button"
-                onClick={() => onPickOutput(output)}
-                className={cn(
-                  "flex gap-2 rounded border bg-background p-1.5 text-left transition-colors hover:bg-accent",
-                  previewSelection?.kind === "output" &&
-                    previewSelection.outputId === output.id &&
-                    "ring-2 ring-primary",
-                )}
-              >
-                <div className="size-12 shrink-0 overflow-hidden rounded bg-muted">
-                  <img
-                    src={toAssetUrl(output.previewPath)}
-                    alt=""
-                    className="size-full object-cover"
-                  />
+          <div className="flex flex-col gap-3">
+            {record.operationSteps.map((step) => (
+              <div key={step.id}>
+                <p className="mb-1 px-1 text-[10px] font-medium text-foreground/80">
+                  {step.label}
+                  <span className="ml-1 font-normal text-muted-foreground">
+                    · {step.operationName}
+                  </span>
+                </p>
+                <div className="flex flex-col gap-2">
+                  {step.outputs.map((output) => (
+                    <button
+                      key={output.id}
+                      type="button"
+                      onClick={() => onPickOutput(output)}
+                      className={cn(
+                        "flex gap-2 rounded border bg-background p-1.5 text-left transition-colors hover:bg-accent",
+                        previewSelection?.kind === "output" &&
+                          previewSelection.outputId === output.id &&
+                          "ring-2 ring-primary",
+                      )}
+                    >
+                      <div className="size-12 shrink-0 overflow-hidden rounded bg-muted">
+                        <img
+                          src={toAssetUrl(output.previewPath)}
+                          alt=""
+                          className="size-full object-cover"
+                        />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="break-all text-[10px] leading-tight text-muted-foreground">
+                          {output.displayName}.jpg
+                        </p>
+                        <p className="mt-0.5 text-[9px] text-muted-foreground/80">
+                          {new Date(output.performedAt).toLocaleString("zh-CN")}
+                        </p>
+                      </div>
+                    </button>
+                  ))}
                 </div>
-                <div className="min-w-0 flex-1">
-                  <p className="break-all text-[10px] leading-tight text-muted-foreground">
-                    {output.displayName}.jpg
-                  </p>
-                  <p className="mt-0.5 text-[9px] text-muted-foreground/80">
-                    {output.operationName} ·{" "}
-                    {new Date(output.performedAt).toLocaleString("zh-CN")}
-                  </p>
-                </div>
-              </button>
+              </div>
             ))}
           </div>
         )}

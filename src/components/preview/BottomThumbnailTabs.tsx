@@ -1,15 +1,15 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
 import { toAssetUrl } from "@/lib/asset";
 import type { ImageFile } from "@/types/image";
-import type { ProcessedOutput } from "@/types/operationRecord";
+import type { OperationStep, ProcessedOutput } from "@/types/operationRecord";
 
 interface BottomThumbnailTabsProps {
   originals: ImageFile[];
-  outputs: ProcessedOutput[];
+  operationSteps: OperationStep[];
   selectedOriginalFileId: string | null;
   selectedOutputId: string | null;
   batchCheckedOriginalIds: Record<string, boolean>;
@@ -18,13 +18,17 @@ interface BottomThumbnailTabsProps {
   onSelectOutput: (outputId: string) => void;
   onToggleBatchCheckOriginal: (fileId: string) => void;
   onToggleBatchCheckOutput: (outputId: string) => void;
-  onToggleSelectAllOriginals: (fileIds: string[]) => void;
-  onToggleSelectAllOutputs: (outputIds: string[]) => void;
+  onToggleSelectAllBatchOriginals: (fileIds: string[]) => void;
+  onToggleSelectAllBatchOutputs: (outputIds: string[]) => void;
+}
+
+function stepTabValue(stepId: string): string {
+  return `step-${stepId}`;
 }
 
 export function BottomThumbnailTabs({
   originals,
-  outputs,
+  operationSteps,
   selectedOriginalFileId,
   selectedOutputId,
   batchCheckedOriginalIds,
@@ -33,11 +37,44 @@ export function BottomThumbnailTabs({
   onSelectOutput,
   onToggleBatchCheckOriginal,
   onToggleBatchCheckOutput,
-  onToggleSelectAllOriginals,
-  onToggleSelectAllOutputs,
+  onToggleSelectAllBatchOriginals,
+  onToggleSelectAllBatchOutputs,
 }: BottomThumbnailTabsProps) {
   const originalIds = useMemo(() => originals.map((f) => f.id), [originals]);
-  const outputIds = useMemo(() => outputs.map((o) => o.id), [outputs]);
+
+  const activeStep = useMemo(() => {
+    if (!selectedOutputId) {
+      return null;
+    }
+    return operationSteps.find((step) =>
+      step.outputs.some((output) => output.id === selectedOutputId),
+    );
+  }, [operationSteps, selectedOutputId]);
+
+  const [activeTab, setActiveTab] = useState<string>("originals");
+
+  useEffect(() => {
+    if (selectedOutputId && activeStep) {
+      setActiveTab(stepTabValue(activeStep.id));
+      return;
+    }
+    if (selectedOriginalFileId && !selectedOutputId) {
+      setActiveTab("originals");
+    }
+  }, [selectedOutputId, selectedOriginalFileId, activeStep]);
+
+  const activeStepOutputs = useMemo(() => {
+    if (activeTab === "originals") {
+      return [];
+    }
+    const stepId = activeTab.startsWith("step-") ? activeTab.slice(5) : null;
+    return operationSteps.find((step) => step.id === stepId)?.outputs ?? [];
+  }, [activeTab, operationSteps]);
+
+  const activeOutputIds = useMemo(
+    () => activeStepOutputs.map((output) => output.id),
+    [activeStepOutputs],
+  );
 
   const allOriginalsSelected =
     originalIds.length > 0 && originalIds.every((id) => batchCheckedOriginalIds[id]);
@@ -45,11 +82,10 @@ export function BottomThumbnailTabs({
     !allOriginalsSelected && originalIds.some((id) => batchCheckedOriginalIds[id]);
 
   const allOutputsSelected =
-    outputIds.length > 0 && outputIds.every((id) => batchCheckedOutputIds[id]);
+    activeOutputIds.length > 0 &&
+    activeOutputIds.every((id) => batchCheckedOutputIds[id]);
   const someOutputsSelected =
-    !allOutputsSelected && outputIds.some((id) => batchCheckedOutputIds[id]);
-
-  const [activeTab, setActiveTab] = useState<"originals" | "outputs">("originals");
+    !allOutputsSelected && activeOutputIds.some((id) => batchCheckedOutputIds[id]);
 
   if (originals.length === 0) {
     return null;
@@ -58,38 +94,41 @@ export function BottomThumbnailTabs({
   const isOriginalsTab = activeTab === "originals";
   const selectAllDisabled = isOriginalsTab
     ? originalIds.length === 0
-    : outputIds.length === 0;
+    : activeOutputIds.length === 0;
   const allSelected = isOriginalsTab ? allOriginalsSelected : allOutputsSelected;
   const someSelected = isOriginalsTab ? someOriginalsSelected : someOutputsSelected;
   const selectedCount = isOriginalsTab
     ? originalIds.filter((id) => batchCheckedOriginalIds[id]).length
-    : outputIds.filter((id) => batchCheckedOutputIds[id]).length;
-  const totalCount = isOriginalsTab ? originalIds.length : outputIds.length;
+    : activeOutputIds.filter((id) => batchCheckedOutputIds[id]).length;
+  const totalCount = isOriginalsTab ? originalIds.length : activeOutputIds.length;
 
   const handleToggleSelectAll = () => {
     if (isOriginalsTab) {
-      onToggleSelectAllOriginals(originalIds);
+      onToggleSelectAllBatchOriginals(originalIds);
     } else {
-      onToggleSelectAllOutputs(outputIds);
+      onToggleSelectAllBatchOutputs(activeOutputIds);
     }
   };
 
   return (
     <div className="shrink-0 border-t bg-background">
-      <Tabs
-        value={activeTab}
-        onValueChange={(value) => setActiveTab(value as "originals" | "outputs")}
-        className="flex flex-col"
-      >
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="flex flex-col">
         <div className="flex flex-wrap items-center gap-2 border-b px-3 py-1.5">
           <span className="text-[10px] text-muted-foreground">缩略图</span>
-          <TabsList className="h-8 bg-muted/60">
+          <TabsList className="h-8 max-w-full flex-wrap bg-muted/60">
             <TabsTrigger value="originals" className="text-xs px-3">
               原始 ({originals.length})
             </TabsTrigger>
-            <TabsTrigger value="outputs" className="text-xs px-3">
-              操作后 ({outputs.length})
-            </TabsTrigger>
+            {operationSteps.map((step) => (
+              <TabsTrigger
+                key={step.id}
+                value={stepTabValue(step.id)}
+                className="max-w-40 truncate text-xs px-3"
+                title={step.label}
+              >
+                {step.label} ({step.outputs.length})
+              </TabsTrigger>
+            ))}
           </TabsList>
           <div className="ml-auto flex items-center gap-2">
             {!selectAllDisabled && (someSelected || allSelected) ? (
@@ -102,7 +141,7 @@ export function BottomThumbnailTabs({
               indeterminate={someSelected}
               disabled={selectAllDisabled}
               onCheckedChange={handleToggleSelectAll}
-              aria-label={isOriginalsTab ? "全选原图" : "全选操作结果"}
+              aria-label={isOriginalsTab ? "全选原图" : "全选当前操作结果"}
             />
             <Button
               type="button"
@@ -158,54 +197,85 @@ export function BottomThumbnailTabs({
             ))}
           </div>
         </TabsContent>
-        <TabsContent value="outputs" className="m-0 max-h-36 overflow-x-auto p-0">
-          <div className="flex gap-2 px-3 py-2">
-            {outputs.length === 0 ? (
-              <p className="w-full py-3 text-center text-xs text-muted-foreground">
-                确认压缩等操作后将显示在此
-              </p>
-            ) : (
-              outputs.map((output) => (
-                <div key={output.id} className="relative w-20 shrink-0">
-                  <div
-                    className="absolute left-0.5 top-0.5 z-10 rounded bg-background/90 p-0.5 shadow-sm"
-                    onPointerDown={(e) => e.stopPropagation()}
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <Checkbox
-                      checked={Boolean(batchCheckedOutputIds[output.id])}
-                      onCheckedChange={() => onToggleBatchCheckOutput(output.id)}
-                      aria-label={`多选操作结果 ${output.displayName}`}
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    title={`${output.displayName}.jpg`}
-                    onClick={() => onSelectOutput(output.id)}
-                    className={cn(
-                      "flex w-full flex-col gap-1 rounded-md border-2 bg-muted/50 p-1 text-left transition-colors",
-                      selectedOutputId === output.id
-                        ? "border-primary ring-1 ring-primary/30"
-                        : "border-transparent hover:border-muted-foreground/30",
-                    )}
-                  >
-                    <div className="aspect-square w-full overflow-hidden rounded bg-muted">
-                      <img
-                        src={toAssetUrl(output.previewPath)}
-                        alt=""
-                        className="size-full object-cover"
-                      />
-                    </div>
-                    <span className="line-clamp-2 text-[9px] leading-tight text-muted-foreground">
-                      {output.displayName}
-                    </span>
-                  </button>
-                </div>
-              ))
-            )}
-          </div>
-        </TabsContent>
+        {operationSteps.map((step) => (
+          <TabsContent
+            key={step.id}
+            value={stepTabValue(step.id)}
+            className="m-0 max-h-36 overflow-x-auto p-0"
+          >
+            <div className="flex gap-2 px-3 py-2">
+              {step.outputs.length === 0 ? (
+                <p className="w-full py-3 text-center text-xs text-muted-foreground">
+                  该操作暂无结果
+                </p>
+              ) : (
+                step.outputs.map((output) => (
+                  <OutputThumbnail
+                    key={output.id}
+                    output={output}
+                    selected={selectedOutputId === output.id}
+                    checked={Boolean(batchCheckedOutputIds[output.id])}
+                    onSelect={() => onSelectOutput(output.id)}
+                    onToggleCheck={() => onToggleBatchCheckOutput(output.id)}
+                  />
+                ))
+              )}
+            </div>
+          </TabsContent>
+        ))}
       </Tabs>
+    </div>
+  );
+}
+
+function OutputThumbnail({
+  output,
+  selected,
+  checked,
+  onSelect,
+  onToggleCheck,
+}: {
+  output: ProcessedOutput;
+  selected: boolean;
+  checked: boolean;
+  onSelect: () => void;
+  onToggleCheck: () => void;
+}) {
+  return (
+    <div className="relative w-20 shrink-0">
+      <div
+        className="absolute left-0.5 top-0.5 z-10 rounded bg-background/90 p-0.5 shadow-sm"
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <Checkbox
+          checked={checked}
+          onCheckedChange={onToggleCheck}
+          aria-label={`多选操作结果 ${output.displayName}`}
+        />
+      </div>
+      <button
+        type="button"
+        title={`${output.displayName}.jpg`}
+        onClick={onSelect}
+        className={cn(
+          "flex w-full flex-col gap-1 rounded-md border-2 bg-muted/50 p-1 text-left transition-colors",
+          selected
+            ? "border-primary ring-1 ring-primary/30"
+            : "border-transparent hover:border-muted-foreground/30",
+        )}
+      >
+        <div className="aspect-square w-full overflow-hidden rounded bg-muted">
+          <img
+            src={toAssetUrl(output.previewPath)}
+            alt=""
+            className="size-full object-cover"
+          />
+        </div>
+        <span className="line-clamp-2 text-[9px] leading-tight text-muted-foreground">
+          {output.displayName}
+        </span>
+      </button>
     </div>
   );
 }

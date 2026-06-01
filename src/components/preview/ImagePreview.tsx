@@ -42,7 +42,7 @@ export function ImagePreview({ originalFile, outputPreview }: ImagePreviewProps)
           {w != null && h != null ? ` · ${w}×${h}` : ""}
           {size != null && size > 0 ? ` · ${formatFileSize(size)}` : ""}
           <span className="mt-1 block text-xs text-muted-foreground/90">
-            操作后预览 · 再次压缩将把此图加入「原始」列表
+            操作后预览 · 再次压缩将写入新的操作 Tab
           </span>
         </div>
       </div>

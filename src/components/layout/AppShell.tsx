@@ -12,9 +12,11 @@ import { BottomThumbnailTabs } from "@/components/preview/BottomThumbnailTabs";
 import { EditorPanel } from "@/components/editor/EditorPanel";
 import { useExport } from "@/hooks/useExport";
 import { resolveExportTargets } from "@/lib/exportTargets";
-import { OUTPUT_EDIT_PREFIX } from "@/lib/outputEditSource";
+import { findStepByOutputId } from "@/lib/operationSteps";
+import { toOutputEditSourceId } from "@/lib/outputEditSource";
 import {
   useCurrentRecordFiles,
+  useCurrentRecordOperationSteps,
   useCurrentRecordOutputs,
   useImageStore,
 } from "@/stores/imageStore";
@@ -23,6 +25,7 @@ import type { ImageFile } from "@/types/image";
 export function AppShell() {
   const files = useCurrentRecordFiles();
   const outputs = useCurrentRecordOutputs();
+  const operationSteps = useCurrentRecordOperationSteps();
   const records = useImageStore((s) => s.records);
   const previewSelection = useImageStore((s) => s.previewSelection);
   const selectOriginalFile = useImageStore((s) => s.selectOriginalFile);
@@ -44,6 +47,14 @@ export function AppShell() {
   const selectedOriginalFile =
     files.find((f) => f.id === selectedOriginalFileId) ?? null;
   const selectedOutput = outputs.find((o) => o.id === selectedOutputId) ?? null;
+
+  const selectedOutputStep = useMemo(() => {
+    if (!selectedRecordId || !selectedOutput) {
+      return null;
+    }
+    const record = records.find((entry) => entry.id === selectedRecordId);
+    return record ? findStepByOutputId(record, selectedOutput.id) : null;
+  }, [records, selectedRecordId, selectedOutput]);
 
   const [outputEditorMeta, setOutputEditorMeta] = useState<{
     w: number;
@@ -88,7 +99,7 @@ export function AppShell() {
     }
     if (previewSelection?.kind === "output" && selectedOutput && outputEditorMeta) {
       return {
-        id: `${OUTPUT_EDIT_PREFIX}${selectedOutput.id}`,
+        id: toOutputEditSourceId(selectedOutput.id),
         path: selectedOutput.previewPath,
         name: `${selectedOutput.displayName}.jpg`,
         width: outputEditorMeta.w,
@@ -163,7 +174,7 @@ export function AppShell() {
               </div>
               <BottomThumbnailTabs
                 originals={files}
-                outputs={outputs}
+                operationSteps={operationSteps}
                 selectedOriginalFileId={selectedOriginalFileId}
                 selectedOutputId={selectedOutputId}
                 batchCheckedOriginalIds={batchCheckedOriginalIds}
@@ -172,8 +183,8 @@ export function AppShell() {
                 onSelectOutput={selectOutputPreview}
                 onToggleBatchCheckOriginal={toggleBatchCheckOriginal}
                 onToggleBatchCheckOutput={toggleBatchCheckOutput}
-                onToggleSelectAllOriginals={toggleSelectAllBatchOriginals}
-                onToggleSelectAllOutputs={toggleSelectAllBatchOutputs}
+                onToggleSelectAllBatchOriginals={toggleSelectAllBatchOriginals}
+                onToggleSelectAllBatchOutputs={toggleSelectAllBatchOutputs}
               />
             </>
           )}
@@ -206,6 +217,7 @@ export function AppShell() {
                 ? ` · ${formatFileSize(outputEditorMeta.s)}`
                 : ""}
             {" · "}
+            {selectedOutputStep ? `${selectedOutputStep.label} · ` : ""}
             操作后预览
           </>
         ) : selectedOriginalFile ? (

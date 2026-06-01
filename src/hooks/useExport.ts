@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import { toast } from "sonner";
 import { resolveExportTargets } from "@/lib/exportTargets";
+import { getRecordOutputs } from "@/lib/operationSteps";
 import { exportBatch, pickOutputDirectory } from "@/lib/tauri";
 import { useImageStore } from "@/stores/imageStore";
 
@@ -23,7 +24,7 @@ export function useExport() {
 
     const targets = resolveExportTargets({
       files: record.files,
-      outputs: record.outputs,
+      outputs: getRecordOutputs(record),
       batchCheckedOriginalIds: snapshot.batchCheckedOriginalIds,
       batchCheckedOutputIds: snapshot.batchCheckedOutputIds,
       previewSelection: snapshot.previewSelection,

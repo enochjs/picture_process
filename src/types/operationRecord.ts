@@ -1,8 +1,26 @@
 import type { ImageFile } from "@/types/image";
 
+/** 单次确认操作产生的一批结果（对应底部一个「操作N(来源)」Tab） */
+export interface OperationStep {
+  id: string;
+  /** 批次内序号：1、2、3… */
+  stepNumber: number;
+  /** 如「操作1(原始)」「操作2(操作1)」 */
+  label: string;
+  /** 操作类型，如「压缩」 */
+  operationName: string;
+  /** 来源步骤 id；来自原始图时为 null */
+  sourceStepId: string | null;
+  performedAt: number;
+  outputs: ProcessedOutput[];
+}
+
 export interface ProcessedOutput {
   id: string;
+  operationStepId: string;
   originalFileId: string;
+  /** 来自某条操作后结果时记录其 id；来自原始图为 null */
+  sourceOutputId: string | null;
   /** 如「压缩」 */
   operationName: string;
   /** 操作名_原图主名_yyyyMMddHHmmss */
@@ -21,5 +39,5 @@ export interface OperationRecord {
   name: string;
   createdAt: number;
   files: ImageFile[];
-  outputs: ProcessedOutput[];
+  operationSteps: OperationStep[];
 }

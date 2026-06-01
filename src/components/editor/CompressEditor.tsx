@@ -7,8 +7,13 @@ import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
 import { formatFileSize } from "@/lib/asset";
 import { buildProcessedDisplayName } from "@/lib/naming";
-import { generatePreview, importFiles } from "@/lib/tauri";
-import { isOutputEditSourceId, parseOutputEditSourceId } from "@/lib/outputEditSource";
+import { generatePreview } from "@/lib/tauri";
+import {
+  isOutputEditSourceId,
+  parseOutputEditSourceId,
+  toOutputEditSourceId,
+} from "@/lib/outputEditSource";
+import { getRecordOutputs, resolveSourceStepIdForOutputs } from "@/lib/operationSteps";
 import { useImageStore } from "@/stores/imageStore";
 import {
   computeTargetSize,
@@ -17,6 +22,20 @@ import {
   type CompressOperation,
   type ImageFile,
 } from "@/types/image";
+import type { ProcessedOutput } from "@/types/operationRecord";
+
+function resolveOutputCompressTargets(
+  recordOutputs: ProcessedOutput[],
+  batchCheckedOutputIds: Record<string, boolean>,
+  currentOutputId: string,
+): ProcessedOutput[] {
+  const checked = recordOutputs.filter((o) => batchCheckedOutputIds[o.id]);
+  if (checked.length >= 2) {
+    return checked;
+  }
+  const current = recordOutputs.find((o) => o.id === currentOutputId);
+  return current ? [current] : [];
+}
 
 interface CompressEditorProps {
   file: ImageFile;
@@ -67,9 +86,9 @@ export function CompressEditor({ file }: CompressEditorProps) {
   const bumpPreviewRefresh = useImageStore((s) => s.bumpPreviewRefresh);
   const resetCompress = useImageStore((s) => s.resetCompress);
   const setDraftCompress = useImageStore((s) => s.setDraftCompress);
-  const addPromotedOriginal = useImageStore((s) => s.addPromotedOriginal);
   const previewLoadingByFileId = useImageStore((s) => s.previewLoadingByFileId);
   const batchCheckedOriginalIds = useImageStore((s) => s.batchCheckedOriginalIds);
+  const batchCheckedOutputIds = useImageStore((s) => s.batchCheckedOutputIds);
   const selectedRecordId = useImageStore((s) => s.selectedRecordId);
   const records = useImageStore((s) => s.records);
   const editState = useImageStore((s) =>
@@ -128,13 +147,32 @@ export function CompressEditor({ file }: CompressEditorProps) {
     return records.find((r) => r.id === selectedRecordId)?.files ?? [];
   }, [records, selectedRecordId]);
 
+  const recordOutputs = useMemo(() => {
+    if (!selectedRecordId) {
+      return [];
+    }
+    const record = records.find((r) => r.id === selectedRecordId);
+    return record ? getRecordOutputs(record) : [];
+  }, [records, selectedRecordId]);
+
   const resolvedTargetIds = useMemo(() => {
     if (isOutputEditSourceId(file.id)) {
-      return [file.id];
+      const outputId = parseOutputEditSourceId(file.id);
+      if (!outputId) {
+        return [file.id];
+      }
+      const targets = resolveOutputCompressTargets(
+        recordOutputs,
+        batchCheckedOutputIds,
+        outputId,
+      );
+      return targets.length >= 2
+        ? targets.map((o) => toOutputEditSourceId(o.id))
+        : [file.id];
     }
     const inRecord = recordFiles.filter((f) => batchCheckedOriginalIds[f.id]);
     return inRecord.length >= 2 ? inRecord.map((f) => f.id) : [file.id];
-  }, [recordFiles, batchCheckedOriginalIds, file.id]);
+  }, [recordFiles, recordOutputs, batchCheckedOriginalIds, batchCheckedOutputIds, file.id]);
 
   const [confirmBusy, setConfirmBusy] = useState(false);
   const isBusy =
@@ -146,9 +184,6 @@ export function CompressEditor({ file }: CompressEditorProps) {
       return;
     }
 
-    let recordFilesForLoop = recordFiles;
-    let targetIds: string[];
-
     const fromOutputId = parseOutputEditSourceId(file.id);
     if (fromOutputId) {
       const recordId = selectedRecordId;
@@ -157,47 +192,124 @@ export function CompressEditor({ file }: CompressEditorProps) {
         return;
       }
 
-      const output = records
-        .find((r) => r.id === recordId)
-        ?.outputs.find((o) => o.id === fromOutputId);
+      const outputTargets = resolveOutputCompressTargets(
+        recordOutputs,
+        batchCheckedOutputIds,
+        fromOutputId,
+      );
 
-      if (!output) {
+      if (outputTargets.length === 0) {
         toast.error("找不到该操作结果");
         return;
       }
 
-      let newFile: ImageFile;
-      try {
-        const imported = await importFiles([output.previewPath]);
-        if (imported.length === 0) {
-          toast.error("无法将该图加入原始列表");
-          return;
-        }
-        newFile = { ...imported[0], name: `${output.displayName}.jpg` };
-      } catch (e) {
-        const message = e instanceof Error ? e.message : "导入操作结果失败";
-        toast.error(message);
-        return;
+      const loadingKeys = outputTargets.map((output) => toOutputEditSourceId(output.id));
+      const tid = toast.loading(
+        outputTargets.length > 1
+          ? `正在处理 ${outputTargets.length} 张图片...`
+          : "正在压缩操作结果...",
+      );
+
+      setConfirmBusy(true);
+      for (const key of loadingKeys) {
+        useImageStore.getState().setPreviewLoading(key, true);
       }
 
-      addPromotedOriginal(recordId, newFile, { select: false });
-      recordFilesForLoop =
-        useImageStore.getState().records.find((r) => r.id === recordId)?.files ?? [];
-      targetIds = [newFile.id];
-    } else {
-      const inRecord = recordFiles.filter((f) => batchCheckedOriginalIds[f.id]);
-      targetIds = inRecord.length >= 2 ? inRecord.map((f) => f.id) : [file.id];
-      recordFilesForLoop = recordFiles;
+      let lastWidth = 0;
+      let lastHeight = 0;
+      let lastSize = 0;
+
+      try {
+        const stepItems: Array<{
+          originalFileId: string;
+          sourceOutputId: string | null;
+          displayName: string;
+          previewPath: string;
+          width: number;
+          height: number;
+          size: number;
+        }> = [];
+
+        for (const output of outputTargets) {
+          const result = await generatePreview(output.previewPath, [pendingOperation]);
+          lastWidth = result.width;
+          lastHeight = result.height;
+          lastSize = result.size;
+
+          const performedAt = Date.now();
+          stepItems.push({
+            originalFileId: output.originalFileId,
+            sourceOutputId: output.id,
+            displayName: buildProcessedDisplayName(
+              "压缩",
+              `${output.displayName}.jpg`,
+              new Date(performedAt),
+            ),
+            previewPath: result.previewPath,
+            width: result.width,
+            height: result.height,
+            size: result.size,
+          });
+        }
+
+        const record = useImageStore
+          .getState()
+          .records.find((entry) => entry.id === recordId);
+        const sourceStepId = record
+          ? resolveSourceStepIdForOutputs(record, outputTargets, fromOutputId)
+          : null;
+
+        const stepId = useImageStore.getState().appendOperationStep({
+          recordId,
+          operationName: "压缩",
+          sourceStepId,
+          items: stepItems,
+        });
+
+        if (stepId) {
+          const newStep = useImageStore
+            .getState()
+            .records.find((entry) => entry.id === recordId)
+            ?.operationSteps.find((step) => step.id === stepId);
+          const firstOutput = newStep?.outputs[0];
+          if (firstOutput) {
+            useImageStore.getState().selectOutputPreview(firstOutput.id);
+          }
+        }
+
+        bumpPreviewRefresh();
+        useImageStore.getState().clearBatchChecks();
+
+        if (outputTargets.length > 1) {
+          toast.success(`已为 ${outputTargets.length} 张图片应用压缩`, { id: tid });
+        } else {
+          toast.success(
+            `压缩完成 · ${lastWidth}×${lastHeight} · ${formatFileSize(lastSize)}`,
+            { id: tid },
+          );
+        }
+      } catch (err) {
+        const message = err instanceof Error ? err.message : "压缩处理失败";
+        toast.error(message, { id: tid });
+      } finally {
+        setConfirmBusy(false);
+        for (const key of loadingKeys) {
+          useImageStore.getState().setPreviewLoading(key, false);
+        }
+      }
+      return;
     }
+
+    const inRecord = recordFiles.filter((f) => batchCheckedOriginalIds[f.id]);
+    const targetIds = inRecord.length >= 2 ? inRecord.map((f) => f.id) : [file.id];
+    const recordFilesForLoop = recordFiles;
 
     mergeCompressIntoEditStates(targetIds, pendingOperation);
 
     const tid = toast.loading(
       targetIds.length > 1
         ? `正在处理 ${targetIds.length} 张图片...`
-        : fromOutputId
-          ? "正在加入原始图并压缩..."
-          : "正在生成压缩预览...",
+        : "正在生成压缩预览...",
     );
 
     setConfirmBusy(true);
@@ -211,6 +323,15 @@ export function CompressEditor({ file }: CompressEditorProps) {
 
     try {
       const recordId = useImageStore.getState().selectedRecordId;
+      const stepItems: Array<{
+        originalFileId: string;
+        sourceOutputId: string | null;
+        displayName: string;
+        previewPath: string;
+        width: number;
+        height: number;
+        size: number;
+      }> = [];
 
       for (const id of targetIds) {
         const targetFile = recordFilesForLoop.find((f) => f.id === id);
@@ -228,31 +349,43 @@ export function CompressEditor({ file }: CompressEditorProps) {
 
         useImageStore.getState().setPreviewPath(id, result.previewPath);
 
-        if (recordId) {
-          const performedAt = Date.now();
-          useImageStore.getState().appendProcessedOutput({
-            recordId,
-            originalFileId: id,
-            operationName: "压缩",
-            displayName: buildProcessedDisplayName(
-              "压缩",
-              targetFile.name,
-              new Date(performedAt),
-            ),
-            previewPath: result.previewPath,
-            performedAt,
-            width: result.width,
-            height: result.height,
-            size: result.size,
-          });
+        const performedAt = Date.now();
+        stepItems.push({
+          originalFileId: id,
+          sourceOutputId: null,
+          displayName: buildProcessedDisplayName(
+            "压缩",
+            targetFile.name,
+            new Date(performedAt),
+          ),
+          previewPath: result.previewPath,
+          width: result.width,
+          height: result.height,
+          size: result.size,
+        });
+      }
+
+      if (recordId && stepItems.length > 0) {
+        const stepId = useImageStore.getState().appendOperationStep({
+          recordId,
+          operationName: "压缩",
+          sourceStepId: null,
+          items: stepItems,
+        });
+
+        if (stepId) {
+          const newStep = useImageStore
+            .getState()
+            .records.find((entry) => entry.id === recordId)
+            ?.operationSteps.find((step) => step.id === stepId);
+          const firstOutput = newStep?.outputs[0];
+          if (firstOutput) {
+            useImageStore.getState().selectOutputPreview(firstOutput.id);
+          }
         }
       }
 
       bumpPreviewRefresh();
-
-      if (fromOutputId && targetIds.length === 1) {
-        useImageStore.getState().selectOriginalFile(targetIds[0]!);
-      }
 
       if (targetIds.length > 1) {
         toast.success(`已为 ${targetIds.length} 张图片应用压缩`, { id: tid });
@@ -329,11 +462,13 @@ export function CompressEditor({ file }: CompressEditorProps) {
         )}
         <p className="mt-2">调整参数后需点击「确定」才会更新预览</p>
         <p className="mt-2">
-          「原始」Tab 勾选 ≥2 张时，「确定」将批量处理这些原图；「操作后」Tab 的勾选独立、不参与批量压缩。
+          「原始」Tab 勾选 ≥2 张时，「确定」将批量处理这些原图；「操作后」Tab 勾选 ≥2
+          张时，将直接基于操作结果批量压缩。
         </p>
         {isOutputEditSourceId(file.id) ? (
           <p className="mt-2 text-foreground/90">
-            当前为操作后结果：点击「确定」会先将其加入「原始」列表，再按当前参数压缩。
+            当前为操作后结果：点击「确定」将直接压缩并写入新的操作 Tab（如
+            操作2(操作1)），不会加入「原始」列表。
           </p>
         ) : null}
       </div>

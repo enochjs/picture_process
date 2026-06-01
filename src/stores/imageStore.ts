@@ -4,8 +4,12 @@ import type {
   ImageEditState,
   ImageFile,
 } from "@/types/image";
-import type { OperationRecord, ProcessedOutput } from "@/types/operationRecord";
+import type { OperationRecord, OperationStep, ProcessedOutput } from "@/types/operationRecord";
 import { defaultRecordName } from "@/lib/naming";
+import {
+  buildNextOperationStepMeta,
+  getRecordOutputs,
+} from "@/lib/operationSteps";
 
 /** 主预览区：当前查看原图某张，或查看某条操作后结果 */
 export type PreviewSelection =
@@ -32,22 +36,20 @@ interface ImageStore {
   selectOutputPreview: (outputId: string) => void;
   renameRecord: (recordId: string, name: string) => void;
   setRecordExpanded: (recordId: string, expanded: boolean) => void;
-  appendProcessedOutput: (payload: {
+  appendOperationStep: (payload: {
     recordId: string;
-    originalFileId: string;
     operationName: string;
-    displayName: string;
-    previewPath: string;
-    performedAt: number;
-    width?: number;
-    height?: number;
-    size?: number;
-  }) => void;
-  addPromotedOriginal: (
-    recordId: string,
-    imageFile: ImageFile,
-    options?: { select?: boolean },
-  ) => void;
+    sourceStepId: string | null;
+    items: Array<{
+      originalFileId: string;
+      sourceOutputId: string | null;
+      displayName: string;
+      previewPath: string;
+      width?: number;
+      height?: number;
+      size?: number;
+    }>;
+  }) => string | null;
   mergeCompressIntoEditStates: (fileIds: string[], op: CompressOperation) => void;
   bumpPreviewRefresh: () => void;
   toggleBatchCheckOriginal: (fileId: string) => void;
@@ -97,7 +99,7 @@ export const useImageStore = create<ImageStore>((set, get) => ({
           name: defaultRecordName(createdAt),
           createdAt,
           files,
-          outputs: [],
+          operationSteps: [],
         },
         ...state.records,
       ],
@@ -123,7 +125,12 @@ export const useImageStore = create<ImageStore>((set, get) => ({
       const records = state.records.map((record) => ({
         ...record,
         files: record.files.filter((f) => f.id !== id),
-        outputs: record.outputs.filter((o) => o.originalFileId !== id),
+        operationSteps: record.operationSteps
+          .map((step) => ({
+            ...step,
+            outputs: step.outputs.filter((o) => o.originalFileId !== id),
+          }))
+          .filter((step) => step.outputs.length > 0),
       }));
 
       let previewSelection = state.previewSelection;
@@ -148,7 +155,9 @@ export const useImageStore = create<ImageStore>((set, get) => ({
       if (previewSelection && previewSelection.kind === "output" && selectedRecordId) {
         const rec = nonEmpty.find((r) => r.id === selectedRecordId);
         const outputId = previewSelection.outputId;
-        const still = rec?.outputs.some((o) => o.id === outputId);
+        const still = rec
+          ? getRecordOutputs(rec).some((o) => o.id === outputId)
+          : false;
         if (!still) {
           const fallback = rec?.files[0];
           previewSelection = fallback ? { kind: "file", fileId: fallback.id } : null;
@@ -156,7 +165,7 @@ export const useImageStore = create<ImageStore>((set, get) => ({
       }
 
       const aliveOutputIds = new Set(
-        nonEmpty.flatMap((r) => r.outputs.map((o) => o.id)),
+        nonEmpty.flatMap((r) => getRecordOutputs(r).map((o) => o.id)),
       );
       const restBatchOutput = Object.fromEntries(
         Object.entries(state.batchCheckedOutputIds).filter(([oid]) =>
@@ -217,55 +226,60 @@ export const useImageStore = create<ImageStore>((set, get) => ({
       expandedRecordIds: { ...state.expandedRecordIds, [recordId]: expanded },
     })),
 
-  appendProcessedOutput: ({
+  appendOperationStep: ({
     recordId,
-    originalFileId,
     operationName,
-    displayName,
-    previewPath,
-    performedAt,
-    width,
-    height,
-    size,
+    sourceStepId,
+    items,
   }) => {
-    const output: ProcessedOutput = {
-      id: newId(),
-      originalFileId,
+    if (items.length === 0) {
+      return null;
+    }
+
+    const performedAt = Date.now();
+    const record = get().records.find((entry) => entry.id === recordId);
+    if (!record) {
+      return null;
+    }
+
+    const stepId = newId();
+    const stepMeta = buildNextOperationStepMeta(
+      record,
+      sourceStepId,
       operationName,
-      displayName,
-      previewPath,
       performedAt,
-      ...(width !== undefined ? { width } : {}),
-      ...(height !== undefined ? { height } : {}),
-      ...(size !== undefined ? { size } : {}),
+    );
+
+    const outputs: ProcessedOutput[] = items.map((item) => ({
+      id: newId(),
+      operationStepId: stepId,
+      originalFileId: item.originalFileId,
+      sourceOutputId: item.sourceOutputId,
+      operationName,
+      displayName: item.displayName,
+      previewPath: item.previewPath,
+      performedAt,
+      ...(item.width !== undefined ? { width: item.width } : {}),
+      ...(item.height !== undefined ? { height: item.height } : {}),
+      ...(item.size !== undefined ? { size: item.size } : {}),
+    }));
+
+    const step: OperationStep = {
+      id: stepId,
+      ...stepMeta,
+      outputs,
     };
 
     set((state) => ({
-      records: state.records.map((record) =>
-        record.id === recordId
-          ? { ...record, outputs: [...record.outputs, output] }
-          : record,
+      records: state.records.map((entry) =>
+        entry.id === recordId
+          ? { ...entry, operationSteps: [...entry.operationSteps, step] }
+          : entry,
       ),
     }));
-  },
 
-  addPromotedOriginal: (recordId, imageFile, options) =>
-    set((state) => {
-      const select = options?.select !== false;
-      const nextRecords = state.records.map((record) =>
-        record.id === recordId
-          ? { ...record, files: [...record.files, imageFile] }
-          : record,
-      );
-      return {
-        records: nextRecords,
-        editStates: {
-          ...state.editStates,
-          [imageFile.id]: { fileId: imageFile.id, appliedOperations: [] },
-        },
-        ...(select ? { previewSelection: { kind: "file" as const, fileId: imageFile.id } } : {}),
-      };
-    }),
+    return stepId;
+  },
 
   mergeCompressIntoEditStates: (fileIds, op) =>
     set((state) => {
@@ -430,10 +444,17 @@ export function useCurrentRecordFiles(): ImageFile[] {
   );
 }
 
-export function useCurrentRecordOutputs() {
+export function useCurrentRecordOutputs(): ProcessedOutput[] {
+  const records = useImageStore((s) => s.records);
+  const selectedRecordId = useImageStore((s) => s.selectedRecordId);
+  const record = records.find((entry) => entry.id === selectedRecordId);
+  return record ? getRecordOutputs(record) : [];
+}
+
+export function useCurrentRecordOperationSteps(): OperationStep[] {
   const records = useImageStore((s) => s.records);
   const selectedRecordId = useImageStore((s) => s.selectedRecordId);
   return (
-    records.find((record) => record.id === selectedRecordId)?.outputs ?? []
+    records.find((record) => record.id === selectedRecordId)?.operationSteps ?? []
   );
 }

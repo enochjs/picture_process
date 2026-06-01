@@ -30,6 +30,16 @@ export function formatOperationTime(d: Date): string {
   );
 }
 
+/** 如 操作1(原始)、操作2(操作1) */
+export function buildOperationStepLabel(
+  stepNumber: number,
+  sourceStepNumber: number | null,
+): string {
+  const source =
+    sourceStepNumber === null ? "原始" : `操作${sourceStepNumber}`;
+  return `操作${stepNumber}(${source})`;
+}
+
 export function defaultRecordName(createdAt: number): string {
   const d = new Date(createdAt);
   const pad = (n: number) => String(n).padStart(2, "0");
