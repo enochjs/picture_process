@@ -3,10 +3,12 @@ use std::io::Cursor;
 use std::path::Path;
 
 use image::codecs::jpeg::JpegEncoder;
+use image::imageops;
 use image::{DynamicImage, ExtendedColorType, ImageFormat, Rgb};
 use imageproc::geometric_transformations::{rotate_about_center, Interpolation};
 
 use crate::models::EditOperation;
+use crate::services::open_oriented;
 
 pub fn apply_pipeline(
     source_path: &str,
@@ -17,11 +19,17 @@ pub fn apply_pipeline(
         return Err("no operations to apply".into());
     }
 
-    let mut image = image::open(source_path).map_err(|e| e.to_string())?;
+    let mut image = open_oriented(source_path)?;
     let mut jpeg_quality: Option<u8> = None;
 
     for op in operations {
         image = match op {
+            EditOperation::Crop {
+                left,
+                top,
+                width,
+                height,
+            } => apply_crop(image, *left, *top, *width, *height)?,
             EditOperation::Rotate { angle } => apply_rotate(image, *angle),
             EditOperation::Convert { .. } => image,
             EditOperation::Compress {
@@ -91,6 +99,31 @@ pub fn normalize_format(format: &str) -> Result<&'static str, String> {
         "bmp" => Ok("bmp"),
         other => Err(format!("unsupported format: {other}")),
     }
+}
+
+fn apply_crop(
+    image: DynamicImage,
+    left: u32,
+    top: u32,
+    width: u32,
+    height: u32,
+) -> Result<DynamicImage, String> {
+    let img_w = image.width();
+    let img_h = image.height();
+
+    if width == 0 || height == 0 {
+        return Err("crop size must be greater than zero".into());
+    }
+    if left >= img_w || top >= img_h {
+        return Err("crop origin is outside the image".into());
+    }
+    if left.saturating_add(width) > img_w || top.saturating_add(height) > img_h {
+        return Err("crop region exceeds image bounds".into());
+    }
+
+    let rgb = image.to_rgb8();
+    let cropped = imageops::crop_imm(&rgb, left, top, width, height).to_image();
+    Ok(DynamicImage::ImageRgb8(cropped))
 }
 
 fn apply_rotate(image: DynamicImage, angle_deg: i32) -> DynamicImage {

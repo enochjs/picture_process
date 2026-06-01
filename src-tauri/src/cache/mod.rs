@@ -29,7 +29,7 @@ pub fn cache_key(path: &str) -> String {
 }
 
 pub fn thumbnail_path(app: &AppHandle, source_path: &str) -> Result<PathBuf, String> {
-    Ok(thumbnails_dir(app)?.join(format!("{}.jpg", cache_key(source_path))))
+    Ok(thumbnails_dir(app)?.join(format!("{}_oriented_v2.jpg", cache_key(source_path))))
 }
 
 pub fn preview_path(

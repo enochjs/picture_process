@@ -3,6 +3,7 @@ use std::path::Path;
 use image::ImageFormat;
 
 use crate::models::ImageFile;
+use crate::services::open_oriented;
 
 const THUMBNAIL_SIZE: u32 = 150;
 pub const PREVIEW_MAX_DIMENSION: u32 = 1920;
@@ -14,7 +15,9 @@ pub fn read_image_file(path: &str) -> Result<ImageFile, String> {
     }
 
     let metadata = std::fs::metadata(path).map_err(|e| e.to_string())?;
-    let (width, height) = image::image_dimensions(path).map_err(|e| e.to_string())?;
+    let image = open_oriented(path)?;
+    let width = image.width();
+    let height = image.height();
     let format = detect_format(path)?;
 
     Ok(ImageFile {
@@ -51,28 +54,35 @@ pub fn detect_format(path: &str) -> Result<String, String> {
 }
 
 pub fn create_thumbnail(source_path: &str, output_path: &Path) -> Result<(), String> {
-    let image = image::open(source_path).map_err(|e| e.to_string())?;
+    let image = open_oriented(source_path)?;
     let thumbnail = image.thumbnail(THUMBNAIL_SIZE, THUMBNAIL_SIZE);
     thumbnail
         .save_with_format(output_path, ImageFormat::Jpeg)
         .map_err(|e| e.to_string())
 }
 
-pub fn create_preview(source_path: &str, output_path: &Path) -> Result<(u32, u32, u64), String> {
+/// Returns (display_width, display_height, source_width, source_height, file_size).
+pub fn create_preview(
+    source_path: &str,
+    output_path: &Path,
+) -> Result<(u32, u32, u32, u32, u64), String> {
+    let source_image = open_oriented(source_path)?;
+    let source_width = source_image.width();
+    let source_height = source_image.height();
+
     if output_path.exists() {
         let (width, height) = image::image_dimensions(output_path).map_err(|e| e.to_string())?;
         let size = std::fs::metadata(output_path).map_err(|e| e.to_string())?.len();
-        return Ok((width, height, size));
+        return Ok((width, height, source_width, source_height, size));
     }
 
-    let image = image::open(source_path).map_err(|e| e.to_string())?;
     let (target_width, target_height) =
-        fit_max_dimension(image.width(), image.height(), PREVIEW_MAX_DIMENSION);
+        fit_max_dimension(source_width, source_height, PREVIEW_MAX_DIMENSION);
 
-    let preview = if image.width() == target_width && image.height() == target_height {
-        image
+    let preview = if source_width == target_width && source_height == target_height {
+        source_image
     } else {
-        image.resize_exact(
+        source_image.resize_exact(
             target_width,
             target_height,
             image::imageops::FilterType::Triangle,
@@ -83,7 +93,15 @@ pub fn create_preview(source_path: &str, output_path: &Path) -> Result<(u32, u32
         .save_with_format(output_path, ImageFormat::Jpeg)
         .map_err(|e| e.to_string())?;
 
-    Ok((target_width, target_height, std::fs::metadata(output_path).map_err(|e| e.to_string())?.len()))
+    Ok((
+        target_width,
+        target_height,
+        source_width,
+        source_height,
+        std::fs::metadata(output_path)
+            .map_err(|e| e.to_string())?
+            .len(),
+    ))
 }
 
 fn fit_max_dimension(width: u32, height: u32, max: u32) -> (u32, u32) {

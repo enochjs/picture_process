@@ -13,7 +13,14 @@ export async function generateThumbnail(path: string): Promise<string> {
 export async function generatePreview(
   path: string,
   operations: EditOperation[],
-): Promise<{ previewPath: string; width: number; height: number; size: number }> {
+): Promise<{
+  previewPath: string;
+  width: number;
+  height: number;
+  sourceWidth: number;
+  sourceHeight: number;
+  size: number;
+}> {
   return invoke("generate_preview", { path, operations });
 }
 

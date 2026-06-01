@@ -3,12 +3,14 @@ import {
   normalizeImageFormat,
   type CompressOperation,
   type ConvertOperation,
+  type CropOperation,
   type ImageEditState,
   type ImageFile,
   type RotateOperation,
 } from "@/types/image";
 import type { OperationRecord, OperationStep, ProcessedOutput } from "@/types/operationRecord";
 import { defaultRecordName } from "@/lib/naming";
+import type { CropRect } from "@/lib/cropGeometry";
 import { extensionFromPath } from "@/lib/outputFile";
 import {
   buildNextOperationStepMeta,
@@ -18,6 +20,12 @@ import {
 import type { PreviewSelection } from "@/types/preview";
 
 export type { PreviewSelection } from "@/types/preview";
+
+export interface CropOverlayState extends CropRect {
+  targetKey: string;
+  imageWidth: number;
+  imageHeight: number;
+}
 
 interface ImageStore {
   records: OperationRecord[];
@@ -31,6 +39,8 @@ interface ImageStore {
   batchCheckedOriginalIds: Record<string, boolean>;
   /** 底部「操作后」Tab 多选：按 output.id，与原始 Tab 互不联动 */
   batchCheckedOutputIds: Record<string, boolean>;
+  activeEditTab: string;
+  cropOverlay: CropOverlayState | null;
 
   createRecordWithFiles: (files: ImageFile[]) => void;
   removeFile: (id: string) => void;
@@ -60,6 +70,11 @@ interface ImageStore {
   mergeCompressIntoEditStates: (fileIds: string[], op: CompressOperation) => void;
   mergeRotateIntoEditStates: (fileIds: string[], op: RotateOperation) => void;
   mergeConvertIntoEditStates: (fileIds: string[], op: ConvertOperation) => void;
+  mergeCropIntoEditStates: (fileIds: string[], op: CropOperation) => void;
+  setActiveEditTab: (tab: string) => void;
+  setCropOverlay: (overlay: CropOverlayState | null) => void;
+  updateCropRect: (rect: CropRect) => void;
+  clearCropOverlay: () => void;
   bumpPreviewRefresh: () => void;
   toggleBatchCheckOriginal: (fileId: string) => void;
   toggleBatchCheckOutput: (outputId: string) => void;
@@ -71,6 +86,7 @@ interface ImageStore {
   setDraftCompress: (fileId: string, op: CompressOperation | undefined) => void;
   clearOperations: (fileId: string) => void;
   setPreviewPath: (fileId: string, previewPath: string) => void;
+  updateFileDimensions: (fileId: string, width: number, height: number) => void;
   setPreviewLoading: (fileId: string, loading: boolean) => void;
 }
 
@@ -88,6 +104,8 @@ export const useImageStore = create<ImageStore>((set, get) => ({
   previewLoadingByFileId: {},
   batchCheckedOriginalIds: {},
   batchCheckedOutputIds: {},
+  activeEditTab: "compress",
+  cropOverlay: null,
 
   createRecordWithFiles: (files) => {
     if (files.length === 0) {
@@ -494,6 +512,49 @@ export const useImageStore = create<ImageStore>((set, get) => ({
       return { editStates: nextEditStates };
     }),
 
+  mergeCropIntoEditStates: (fileIds, op) =>
+    set((state) => {
+      const nextEditStates = { ...state.editStates };
+      for (const fileId of fileIds) {
+        const current = nextEditStates[fileId] ?? {
+          fileId,
+          appliedOperations: [],
+        };
+        nextEditStates[fileId] = {
+          ...current,
+          appliedOperations: [
+            ...current.appliedOperations.filter((item) => item.type !== "crop"),
+            op,
+          ],
+          draftCrop: op,
+        };
+      }
+      return { editStates: nextEditStates };
+    }),
+
+  setActiveEditTab: (tab) =>
+    set((state) => ({
+      activeEditTab: tab,
+      cropOverlay: tab === "crop" ? state.cropOverlay : null,
+    })),
+
+  setCropOverlay: (overlay) => set({ cropOverlay: overlay }),
+
+  updateCropRect: (rect) =>
+    set((state) => {
+      if (!state.cropOverlay) {
+        return state;
+      }
+      return {
+        cropOverlay: {
+          ...state.cropOverlay,
+          ...rect,
+        },
+      };
+    }),
+
+  clearCropOverlay: () => set({ cropOverlay: null }),
+
   bumpPreviewRefresh: () =>
     set((state) => ({ previewTrigger: state.previewTrigger + 1 })),
 
@@ -619,6 +680,16 @@ export const useImageStore = create<ImageStore>((set, get) => ({
         },
       };
     }),
+
+  updateFileDimensions: (fileId, width, height) =>
+    set((state) => ({
+      records: state.records.map((record) => ({
+        ...record,
+        files: record.files.map((file) =>
+          file.id === fileId ? { ...file, width, height } : file,
+        ),
+      })),
+    })),
 
   setPreviewLoading: (fileId, loading) =>
     set((state) => ({

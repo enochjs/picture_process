@@ -41,6 +41,15 @@ fn export_one(
 ) -> Result<ExportResult, String> {
     let output = Path::new(output_path);
 
+    if paths_resolve_to_same_file(Path::new(input_path), output) {
+        return Ok(ExportResult {
+            input_path: input_path.to_string(),
+            output_path: output_path.to_string(),
+            success: false,
+            error: Some("refusing to overwrite the source image file".into()),
+        });
+    }
+
     if let Some(parent) = output.parent() {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
@@ -64,6 +73,17 @@ fn export_one(
             success: false,
             error: Some(error),
         }),
+    }
+}
+
+fn paths_resolve_to_same_file(left: &Path, right: &Path) -> bool {
+    if left == right {
+        return true;
+    }
+
+    match (std::fs::canonicalize(left), std::fs::canonicalize(right)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => false,
     }
 }
 

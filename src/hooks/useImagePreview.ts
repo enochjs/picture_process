@@ -8,6 +8,8 @@ interface PreviewState {
   url: string | null;
   width: number;
   height: number;
+  sourceWidth: number;
+  sourceHeight: number;
   size: number;
   loading: boolean;
   error: string | null;
@@ -17,6 +19,8 @@ const initialState: PreviewState = {
   url: null,
   width: 0,
   height: 0,
+  sourceWidth: 0,
+  sourceHeight: 0,
   size: 0,
   loading: false,
   error: null,
@@ -26,6 +30,7 @@ export function useImagePreview(file: ImageFile | null) {
   const previewTrigger = useImageStore((s) => s.previewTrigger);
   const setPreviewPath = useImageStore((s) => s.setPreviewPath);
   const setPreviewLoading = useImageStore((s) => s.setPreviewLoading);
+  const updateFileDimensions = useImageStore((s) => s.updateFileDimensions);
   const [state, setState] = useState<PreviewState>(initialState);
   const lastProcessedTriggerRef = useRef(0);
 
@@ -42,10 +47,24 @@ export function useImagePreview(file: ImageFile | null) {
         const result = await generatePreview(targetFile.path, operations);
 
         setPreviewPath(targetFile.id, result.previewPath);
+        if (
+          result.sourceWidth > 0 &&
+          result.sourceHeight > 0 &&
+          (result.sourceWidth !== targetFile.width ||
+            result.sourceHeight !== targetFile.height)
+        ) {
+          updateFileDimensions(
+            targetFile.id,
+            result.sourceWidth,
+            result.sourceHeight,
+          );
+        }
         setState({
           url: toAssetUrl(result.previewPath),
           width: result.width,
           height: result.height,
+          sourceWidth: result.sourceWidth,
+          sourceHeight: result.sourceHeight,
           size: result.size,
           loading: false,
           error: null,
@@ -58,6 +77,8 @@ export function useImagePreview(file: ImageFile | null) {
           url: null,
           width: targetFile.width,
           height: targetFile.height,
+          sourceWidth: targetFile.width,
+          sourceHeight: targetFile.height,
           size: targetFile.size,
           loading: false,
           error: message,
@@ -65,7 +86,7 @@ export function useImagePreview(file: ImageFile | null) {
         setPreviewLoading(targetFile.id, false);
       }
     },
-    [setPreviewLoading, setPreviewPath],
+    [setPreviewLoading, setPreviewPath, updateFileDimensions],
   );
 
   // 切换图片：仅加载原图，不执行任何编辑操作

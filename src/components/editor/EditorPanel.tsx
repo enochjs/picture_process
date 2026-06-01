@@ -2,7 +2,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { CompressEditor } from "@/components/editor/CompressEditor";
 import { ConvertEditor } from "@/components/editor/ConvertEditor";
+import { CropEditor } from "@/components/editor/CropEditor";
 import { RotateEditor } from "@/components/editor/RotateEditor";
+import { useImageStore } from "@/stores/imageStore";
 import type { ImageFile } from "@/types/image";
 
 interface EditorPanelProps {
@@ -22,13 +24,20 @@ const EDIT_TABS = [
 ] as const;
 
 export function EditorPanel({ file, disabled }: EditorPanelProps) {
+  const activeEditTab = useImageStore((state) => state.activeEditTab);
+  const setActiveEditTab = useImageStore((state) => state.setActiveEditTab);
+
   return (
     <aside className="flex w-72 shrink-0 flex-col border-l">
       <div className="flex items-center justify-between border-b px-3 py-2">
         <p className="text-xs font-medium text-muted-foreground">编辑</p>
         {file && <Badge variant="secondary">{file.format.toUpperCase()}</Badge>}
       </div>
-      <Tabs defaultValue="compress" className="flex min-h-0 flex-1 flex-col">
+      <Tabs
+        value={activeEditTab}
+        className="flex min-h-0 flex-1 flex-col"
+        onValueChange={setActiveEditTab}
+      >
         <TabsList className="mx-2 mt-2 grid h-auto w-auto grid-cols-4 gap-1 bg-transparent p-0">
           {EDIT_TABS.map((tab) => (
             <TabsTrigger
@@ -47,7 +56,9 @@ export function EditorPanel({ file, disabled }: EditorPanelProps) {
             value={tab.value}
             className="flex-1 overflow-auto px-3 pb-4 pt-[50px] data-[state=inactive]:hidden"
           >
-            {tab.value === "compress" && file ? (
+            {tab.value === "crop" && file ? (
+              <CropEditor file={file} />
+            ) : tab.value === "compress" && file ? (
               <CompressEditor file={file} />
             ) : tab.value === "rotate" && file ? (
               <RotateEditor file={file} />

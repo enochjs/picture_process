@@ -73,8 +73,14 @@ pub struct ExportResult {
 #[serde(rename_all = "camelCase")]
 pub struct PreviewResult {
     pub preview_path: String,
+    /// Intrinsic width of the preview file shown in the UI (may be scaled down).
     pub width: u32,
+    /// Intrinsic height of the preview file shown in the UI (may be scaled down).
     pub height: u32,
+    /// Full-resolution width used for crop/export coordinates.
+    pub source_width: u32,
+    /// Full-resolution height used for crop/export coordinates.
+    pub source_height: u32,
     pub size: u64,
 }
 

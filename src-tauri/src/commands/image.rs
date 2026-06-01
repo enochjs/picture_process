@@ -25,7 +25,8 @@ fn generate_preview_inner(
     cache::ensure_cache_dirs(app)?;
 
     let operations_key = if operations.is_empty() {
-        "original".to_string()
+        // Bust legacy previews generated before EXIF orientation was applied.
+        "oriented_v2".to_string()
     } else {
         format!(
             "{:x}",
@@ -37,16 +38,19 @@ fn generate_preview_inner(
     let extension = crate::services::format_file_extension(&output_format);
     let output = cache::preview_path(app, path, &operations_key, extension)?;
 
-    let (width, height, size) = if operations.is_empty() {
+    let (width, height, source_width, source_height, size) = if operations.is_empty() {
         create_preview(path, &output)?
     } else {
-        apply_pipeline(path, operations, &output)?
+        let (width, height, size) = apply_pipeline(path, operations, &output)?;
+        (width, height, width, height, size)
     };
 
     Ok(PreviewResult {
         preview_path: output.to_string_lossy().to_string(),
         width,
         height,
+        source_width,
+        source_height,
         size,
     })
 }

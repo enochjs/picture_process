@@ -1,8 +1,12 @@
+import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { useImagePreview } from "@/hooks/useImagePreview";
 import { useImageStore } from "@/stores/imageStore";
 import { formatFileSize, toAssetUrl } from "@/lib/asset";
 import { processedOutputFileName } from "@/lib/outputFile";
+import { toOutputEditSourceId } from "@/lib/outputEditSource";
+import { generatePreview } from "@/lib/tauri";
+import { CropOverlay } from "@/components/preview/CropOverlay";
 import type { ImageFile } from "@/types/image";
 import type { ProcessedOutput } from "@/types/operationRecord";
 
@@ -13,14 +17,85 @@ interface ImagePreviewProps {
   outputPreview: ProcessedOutput | null;
 }
 
+interface PreviewDimensions {
+  displayWidth: number;
+  displayHeight: number;
+  sourceWidth: number;
+  sourceHeight: number;
+}
+
 export function ImagePreview({ originalFile, outputPreview }: ImagePreviewProps) {
   const fileForHook = outputPreview ? null : originalFile;
   const preview = useImagePreview(fileForHook);
+  const activeEditTab = useImageStore((state) => state.activeEditTab);
+  const cropOverlay = useImageStore((state) => state.cropOverlay);
   const isLoading = useImageStore((s) =>
     originalFile && !outputPreview
       ? (s.previewLoadingByFileId[originalFile.id] ?? preview.loading)
       : false,
   );
+
+  const [outputPreviewDims, setOutputPreviewDims] = useState<PreviewDimensions | null>(
+    null,
+  );
+
+  useEffect(() => {
+    if (!outputPreview) {
+      setOutputPreviewDims(null);
+      return;
+    }
+
+    let cancelled = false;
+    void generatePreview(outputPreview.previewPath, []).then((result) => {
+      if (cancelled) {
+        return;
+      }
+      setOutputPreviewDims({
+        displayWidth: result.width,
+        displayHeight: result.height,
+        sourceWidth: result.sourceWidth,
+        sourceHeight: result.sourceHeight,
+      });
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [outputPreview?.id, outputPreview?.previewPath]);
+
+  const outputTargetKey = outputPreview
+    ? toOutputEditSourceId(outputPreview.id)
+    : null;
+  const cropTargetKey = outputPreview ? outputTargetKey : originalFile?.id ?? null;
+
+  const cropDimensions: PreviewDimensions | null = outputPreview
+    ? outputPreviewDims
+    : preview.width > 0 && preview.height > 0
+      ? {
+          displayWidth: preview.width,
+          displayHeight: preview.height,
+          sourceWidth: preview.sourceWidth || originalFile?.width || 0,
+          sourceHeight: preview.sourceHeight || originalFile?.height || 0,
+        }
+      : originalFile
+        ? {
+            displayWidth: originalFile.width,
+            displayHeight: originalFile.height,
+            sourceWidth: originalFile.width,
+            sourceHeight: originalFile.height,
+          }
+        : null;
+
+  const showCropOverlay =
+    activeEditTab === "crop" &&
+    cropOverlay !== null &&
+    cropTargetKey !== null &&
+    cropOverlay.targetKey === cropTargetKey &&
+    cropDimensions !== null &&
+    cropDimensions.displayWidth > 0 &&
+    cropDimensions.displayHeight > 0 &&
+    cropDimensions.sourceWidth > 0 &&
+    cropDimensions.sourceHeight > 0;
 
   if (outputPreview) {
     const w = outputPreview.width;
@@ -36,6 +111,14 @@ export function ImagePreview({ originalFile, outputPreview }: ImagePreviewProps)
             className="size-full object-contain object-center p-4 select-none"
             draggable={false}
           />
+          {showCropOverlay && cropDimensions ? (
+            <CropOverlay
+              displayWidth={cropDimensions.displayWidth}
+              displayHeight={cropDimensions.displayHeight}
+              sourceWidth={cropDimensions.sourceWidth}
+              sourceHeight={cropDimensions.sourceHeight}
+            />
+          ) : null}
         </div>
 
         <div className="shrink-0 border-t px-4 py-2 text-center text-sm text-muted-foreground">
@@ -76,12 +159,22 @@ export function ImagePreview({ originalFile, outputPreview }: ImagePreviewProps)
             </div>
           </div>
         ) : preview.url ? (
-          <img
-            src={preview.url}
-            alt={originalFile.name}
-            className="size-full object-contain object-center p-4 select-none"
-            draggable={false}
-          />
+          <>
+            <img
+              src={preview.url}
+              alt={originalFile.name}
+              className="size-full object-contain object-center p-4 select-none"
+              draggable={false}
+            />
+            {showCropOverlay && cropDimensions ? (
+              <CropOverlay
+                displayWidth={cropDimensions.displayWidth}
+                displayHeight={cropDimensions.displayHeight}
+                sourceWidth={cropDimensions.sourceWidth}
+                sourceHeight={cropDimensions.sourceHeight}
+              />
+            ) : null}
+          </>
         ) : null}
       </div>
 

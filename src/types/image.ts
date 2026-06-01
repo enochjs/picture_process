@@ -59,12 +59,14 @@ export interface ImageEditState {
   draftCompress?: CompressOperation;
   draftRotate?: RotateOperation;
   draftConvert?: ConvertOperation;
+  draftCrop?: CropOperation;
   previewPath?: string;
 }
 
 export type CompressOperation = Extract<EditOperation, { type: "compress" }>;
 export type RotateOperation = Extract<EditOperation, { type: "rotate" }>;
 export type ConvertOperation = Extract<EditOperation, { type: "convert" }>;
+export type CropOperation = Extract<EditOperation, { type: "crop" }>;
 
 export const TARGET_IMAGE_FORMATS = [
   { value: "jpeg", label: "JPEG (.jpg)" },
@@ -176,5 +178,13 @@ export function getConvertOperation(
 ): ConvertOperation | undefined {
   return operations.find(
     (operation): operation is ConvertOperation => operation.type === "convert",
+  );
+}
+
+export function getCropOperation(
+  operations: EditOperation[],
+): CropOperation | undefined {
+  return operations.find(
+    (operation): operation is CropOperation => operation.type === "crop",
   );
 }
