@@ -41,6 +41,13 @@ function stepTabValue(stepId: string): string {
   return `step-${stepId}`;
 }
 
+function imageAspectRatio(width?: number, height?: number): string {
+  if (width != null && height != null && width > 0 && height > 0) {
+    return `${width} / ${height}`;
+  }
+  return "1 / 1";
+}
+
 export function BottomThumbnailTabs({
   originals,
   operationSteps,
@@ -244,17 +251,18 @@ export function BottomThumbnailTabs({
                   title={file.name}
                   onClick={() => onSelectOriginal(file.id)}
                   className={cn(
-                    "size-16 overflow-hidden rounded-md border-2 bg-muted transition-colors",
+                    "h-16 shrink-0 overflow-hidden rounded-md border-2 bg-muted transition-colors",
                     selectedOriginalFileId === file.id && !selectedOutputId
                       ? "border-primary ring-1 ring-primary/30"
                       : "border-transparent hover:border-muted-foreground/30",
                   )}
+                  style={{ aspectRatio: imageAspectRatio(file.width, file.height) }}
                 >
                   {file.thumbnailPath ? (
                     <img
                       src={toAssetUrl(file.thumbnailPath)}
                       alt=""
-                      className="size-full object-cover"
+                      className="size-full object-contain"
                     />
                   ) : (
                     <div className="flex size-full items-center justify-center text-[10px] text-muted-foreground">
@@ -334,7 +342,7 @@ function OutputThumbnail({
   onToggleCheck: () => void;
 }) {
   return (
-    <div className="relative w-20 shrink-0">
+    <div className="relative shrink-0">
       <div
         className="absolute left-0.5 top-0.5 z-10 rounded bg-background/90 p-0.5 shadow-sm"
         onPointerDown={(e) => e.stopPropagation()}
@@ -351,17 +359,20 @@ function OutputThumbnail({
         title={processedOutputFileName(output)}
         onClick={onSelect}
         className={cn(
-          "flex w-full flex-col gap-1 rounded-md border-2 bg-muted/50 p-1 text-left transition-colors",
+          "flex max-w-32 flex-col gap-1 rounded-md border-2 bg-muted/50 p-1 text-left transition-colors",
           selected
             ? "border-primary ring-1 ring-primary/30"
             : "border-transparent hover:border-muted-foreground/30",
         )}
       >
-        <div className="aspect-square w-full overflow-hidden rounded bg-muted">
+        <div
+          className="h-16 shrink-0 overflow-hidden rounded bg-muted"
+          style={{ aspectRatio: imageAspectRatio(output.width, output.height) }}
+        >
           <img
             src={toAssetUrl(output.previewPath)}
             alt=""
-            className="size-full object-cover"
+            className="size-full object-contain"
           />
         </div>
         <span className="line-clamp-2 text-[9px] leading-tight text-muted-foreground">
