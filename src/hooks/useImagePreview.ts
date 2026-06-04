@@ -65,6 +65,22 @@ function fallbackOriginalPreview(file: ImageFile): PreviewCacheEntry | null {
   };
 }
 
+function fallbackThumbnailPreview(file: ImageFile): PreviewCacheEntry | null {
+  if (!file.thumbnailPath) {
+    return null;
+  }
+
+  const display = fitMaxDimension(file.width, file.height, 1920);
+  return {
+    url: toAssetUrl(file.thumbnailPath),
+    width: display.width,
+    height: display.height,
+    sourceWidth: file.width,
+    sourceHeight: file.height,
+    size: file.size,
+  };
+}
+
 export function useImagePreview(file: ImageFile | null) {
   const previewTrigger = useImageStore((s) => s.previewTrigger);
   const setPreviewPath = useImageStore((s) => s.setPreviewPath);
@@ -181,7 +197,8 @@ export function useImagePreview(file: ImageFile | null) {
       return;
     }
 
-    const fallback = fallbackOriginalPreview(file);
+    const fallback =
+      fallbackOriginalPreview(file) ?? fallbackThumbnailPreview(file);
     if (fallback) {
       setState({
         ...fallback,

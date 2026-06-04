@@ -14,8 +14,12 @@ export function useDragDrop(onDrop: (paths: string[]) => void) {
 
       const { type } = event.payload;
 
-      if (type === "enter" || type === "over") {
+      if (type === "enter") {
         setIsDragging(true);
+        return;
+      }
+
+      if (type === "over") {
         return;
       }
 

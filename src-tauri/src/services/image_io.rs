@@ -8,17 +8,24 @@ use crate::services::open_oriented;
 const THUMBNAIL_SIZE: u32 = 150;
 pub const PREVIEW_MAX_DIMENSION: u32 = 1920;
 
-pub fn read_image_file(path: &str) -> Result<ImageFile, String> {
+pub fn import_image_file(path: &str, thumbnail_output: &Path) -> Result<ImageFile, String> {
     let file_path = Path::new(path);
     if !file_path.exists() {
         return Err(format!("file not found: {path}"));
     }
 
     let metadata = std::fs::metadata(path).map_err(|e| e.to_string())?;
+    let format = detect_format(path)?;
     let image = open_oriented(path)?;
     let width = image.width();
     let height = image.height();
-    let format = detect_format(path)?;
+
+    if !thumbnail_output.exists() {
+        let thumbnail = image.thumbnail(THUMBNAIL_SIZE, THUMBNAIL_SIZE);
+        thumbnail
+            .save_with_format(thumbnail_output, ImageFormat::Jpeg)
+            .map_err(|e| e.to_string())?;
+    }
 
     Ok(ImageFile {
         id: uuid::Uuid::new_v4().to_string(),
@@ -32,7 +39,7 @@ pub fn read_image_file(path: &str) -> Result<ImageFile, String> {
         width,
         height,
         format,
-        thumbnail_path: None,
+        thumbnail_path: Some(thumbnail_output.to_string_lossy().to_string()),
     })
 }
 

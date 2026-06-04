@@ -3,11 +3,20 @@ use tauri_plugin_dialog::DialogExt;
 
 use crate::cache::{self, is_supported_image};
 use crate::models::ImageFile;
-use crate::services::{create_thumbnail, read_image_file};
+use crate::services::import_image_file;
 
 #[tauri::command]
-pub fn import_files(app: AppHandle, paths: Vec<String>) -> Result<Vec<ImageFile>, String> {
-    cache::ensure_cache_dirs(&app)?;
+pub async fn import_files(
+    app: AppHandle,
+    paths: Vec<String>,
+) -> Result<Vec<ImageFile>, String> {
+    tauri::async_runtime::spawn_blocking(move || import_files_inner(&app, paths))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+fn import_files_inner(app: &AppHandle, paths: Vec<String>) -> Result<Vec<ImageFile>, String> {
+    cache::ensure_cache_dirs(app)?;
 
     let mut imported = Vec::new();
 
@@ -16,7 +25,7 @@ pub fn import_files(app: AppHandle, paths: Vec<String>) -> Result<Vec<ImageFile>
             continue;
         }
 
-        match import_single(&app, &path) {
+        match import_single(app, &path) {
             Ok(file) => imported.push(file),
             Err(error) => eprintln!("import failed for {path}: {error}"),
         }
@@ -26,15 +35,8 @@ pub fn import_files(app: AppHandle, paths: Vec<String>) -> Result<Vec<ImageFile>
 }
 
 fn import_single(app: &AppHandle, path: &str) -> Result<ImageFile, String> {
-    let mut file = read_image_file(path)?;
     let thumbnail_output = cache::thumbnail_path(app, path)?;
-
-    if !thumbnail_output.exists() {
-        create_thumbnail(path, &thumbnail_output)?;
-    }
-
-    file.thumbnail_path = Some(thumbnail_output.to_string_lossy().to_string());
-    Ok(file)
+    import_image_file(path, &thumbnail_output)
 }
 
 #[tauri::command]
