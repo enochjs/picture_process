@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import { importFiles } from "@/lib/tauri";
-import { IMAGE_EXTENSIONS } from "@/lib/asset";
+import { IMPORT_EXTENSIONS } from "@/lib/asset";
 import { useImageStore } from "@/stores/imageStore";
 
 export function useFileImport() {
@@ -40,7 +40,7 @@ export function useFileImport() {
     const { open } = await import("@tauri-apps/plugin-dialog");
     const selected = await open({
       multiple: true,
-      filters: [{ name: "Images", extensions: [...IMAGE_EXTENSIONS] }],
+      filters: [{ name: "Images and PDF", extensions: [...IMPORT_EXTENSIONS] }],
     });
 
     if (!selected) {

@@ -19,10 +19,10 @@ export function FileDropZone({ isDragging = false }: FileDropZoneProps) {
         </div>
         <div>
           <p className="font-medium">
-            {isDragging ? "松开以导入图片" : "拖拽图片到此处"}
+            {isDragging ? "松开以导入图片或 PDF" : "拖拽图片或 PDF 到此处"}
           </p>
           <p className="mt-1 text-sm text-muted-foreground">
-            支持 JPEG、PNG、WebP、GIF、TIFF、AVIF
+            支持 JPEG、PNG、WebP、GIF、TIFF、AVIF、PDF
           </p>
         </div>
       </div>

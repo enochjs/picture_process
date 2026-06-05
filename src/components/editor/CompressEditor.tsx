@@ -104,7 +104,7 @@ interface CompressEditorProps {
   file: ImageFile;
 }
 
-const DEFAULT_QUALITY = 85;
+const DEFAULT_QUALITY = 90;
 
 function buildOperation(
   quality: number,

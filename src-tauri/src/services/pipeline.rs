@@ -65,7 +65,7 @@ pub fn apply_pipeline(
         &image,
         output_path,
         &output_format,
-        jpeg_quality.unwrap_or(85),
+        jpeg_quality.unwrap_or(90),
     )?;
 
     let size = std::fs::metadata(output_path).map_err(|e| e.to_string())?.len();

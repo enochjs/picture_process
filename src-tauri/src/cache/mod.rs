@@ -6,6 +6,8 @@ use tauri::{AppHandle, Manager};
 const THUMBNAILS_DIR: &str = "thumbnails";
 const PREVIEWS_DIR: &str = "previews";
 const TEMP_DIR: &str = "temp";
+const PDF_PAGES_DIR: &str = "pdf_pages";
+const SWIFT_MODULE_CACHE_DIR: &str = "swift_module_cache";
 
 pub fn ensure_cache_dirs(app: &AppHandle) -> Result<(), String> {
     for dir in [THUMBNAILS_DIR, PREVIEWS_DIR, TEMP_DIR] {
@@ -20,6 +22,18 @@ pub fn thumbnails_dir(app: &AppHandle) -> Result<PathBuf, String> {
 
 pub fn previews_dir(app: &AppHandle) -> Result<PathBuf, String> {
     cache_subdir(app, PREVIEWS_DIR)
+}
+
+pub fn pdf_pages_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    let dir = cache_subdir(app, TEMP_DIR)?.join(PDF_PAGES_DIR);
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    Ok(dir)
+}
+
+pub fn swift_module_cache_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    let dir = cache_subdir(app, TEMP_DIR)?.join(SWIFT_MODULE_CACHE_DIR);
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    Ok(dir)
 }
 
 pub fn cache_key(path: &str) -> String {
@@ -69,5 +83,18 @@ pub fn is_supported_image(path: &str) -> bool {
                 "jpg" | "jpeg" | "png" | "webp" | "gif" | "tif" | "tiff" | "avif" | "bmp"
             )
         })
+        .unwrap_or(false)
+}
+
+pub fn is_supported_pdf(path: &str) -> bool {
+    let file_path = Path::new(path);
+    if !file_path.is_file() {
+        return false;
+    }
+
+    file_path
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .map(|ext| ext.eq_ignore_ascii_case("pdf"))
         .unwrap_or(false)
 }
