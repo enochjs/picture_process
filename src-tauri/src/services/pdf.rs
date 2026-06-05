@@ -4,6 +4,8 @@ use std::process::{Command, Stdio};
 use std::time::UNIX_EPOCH;
 
 use tauri::AppHandle;
+#[cfg(not(target_os = "macos"))]
+use tauri::Manager;
 
 use crate::cache;
 
@@ -163,8 +165,56 @@ fn render_pdf_pages_platform(app: &AppHandle, pdf_path: &str) -> Result<Vec<Path
 }
 
 #[cfg(not(target_os = "macos"))]
-fn render_pdf_pages_platform(_app: &AppHandle, _pdf_path: &str) -> Result<Vec<PathBuf>, String> {
-    Err("PDF import is currently supported on macOS only".to_string())
+fn render_pdf_pages_platform(app: &AppHandle, pdf_path: &str) -> Result<Vec<PathBuf>, String> {
+    let pdf = Path::new(pdf_path);
+    if !pdf.is_file() {
+        return Err(format!("PDF file not found: {pdf_path}"));
+    }
+
+    let output_dir = pdf_output_dir(app, pdf_path)?;
+    std::fs::create_dir_all(&output_dir).map_err(|e| e.to_string())?;
+
+    let output_prefix = output_dir.join(format!("{}_page", safe_file_stem(pdf)));
+    let mut attempted = Vec::new();
+
+    for command_path in pdftoppm_candidates(app) {
+        attempted.push(command_path.display().to_string());
+        let output = match Command::new(&command_path)
+            .arg("-png")
+            .arg("-r")
+            .arg("144")
+            .arg(pdf_path)
+            .arg(&output_prefix)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .output()
+        {
+            Ok(output) => output,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(error) => {
+                return Err(format!(
+                    "failed to start pdftoppm at {}: {error}",
+                    command_path.display()
+                ));
+            }
+        };
+
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+            return Err(if stderr.is_empty() {
+                format!("pdftoppm exited with status {}", output.status)
+            } else {
+                stderr
+            });
+        }
+
+        return collect_poppler_pages(&output_dir, &output_prefix);
+    }
+
+    Err(format!(
+        "pdftoppm not found. Install Poppler and add it to PATH, or bundle it under src-tauri/resources/poppler. Tried: {}",
+        attempted.join(", ")
+    ))
 }
 
 fn pdf_output_dir(app: &AppHandle, pdf_path: &str) -> Result<PathBuf, String> {
@@ -180,4 +230,95 @@ fn pdf_output_dir(app: &AppHandle, pdf_path: &str) -> Result<PathBuf, String> {
         metadata.len()
     ));
     Ok(cache::pdf_pages_dir(app)?.join(key))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn pdftoppm_candidates(app: &AppHandle) -> Vec<PathBuf> {
+    let executable_name = if cfg!(windows) {
+        "pdftoppm.exe"
+    } else {
+        "pdftoppm"
+    };
+
+    let mut candidates = Vec::new();
+
+    if let Ok(resource_dir) = app.path().resource_dir() {
+        candidates.push(resource_dir.join("poppler").join(executable_name));
+        candidates.push(resource_dir.join("bin").join(executable_name));
+        candidates.push(resource_dir.join(executable_name));
+    }
+
+    if let Ok(current_exe) = std::env::current_exe() {
+        if let Some(exe_dir) = current_exe.parent() {
+            candidates.push(exe_dir.join("poppler").join(executable_name));
+            candidates.push(exe_dir.join(executable_name));
+        }
+    }
+
+    candidates.push(PathBuf::from(executable_name));
+    candidates
+}
+
+#[cfg(not(target_os = "macos"))]
+fn collect_poppler_pages(output_dir: &Path, output_prefix: &Path) -> Result<Vec<PathBuf>, String> {
+    let prefix = output_prefix
+        .file_name()
+        .and_then(|name| name.to_str())
+        .ok_or_else(|| "invalid PDF output prefix".to_string())?;
+    let expected_prefix = format!("{prefix}-");
+    let mut pages = Vec::new();
+
+    for entry in std::fs::read_dir(output_dir).map_err(|e| e.to_string())? {
+        let entry = entry.map_err(|e| e.to_string())?;
+        let path = entry.path();
+        let Some(file_name) = path.file_name().and_then(|name| name.to_str()) else {
+            continue;
+        };
+
+        if !file_name.starts_with(&expected_prefix)
+            || path.extension().and_then(|ext| ext.to_str()) != Some("png")
+        {
+            continue;
+        }
+
+        let page_number = file_name
+            .trim_start_matches(&expected_prefix)
+            .trim_end_matches(".png")
+            .parse::<usize>()
+            .unwrap_or(usize::MAX);
+        pages.push((page_number, path));
+    }
+
+    pages.sort_by_key(|(page_number, _)| *page_number);
+    let pages = pages.into_iter().map(|(_, path)| path).collect::<Vec<_>>();
+
+    if pages.is_empty() {
+        return Err("pdftoppm did not produce any pages".to_string());
+    }
+
+    Ok(pages)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn safe_file_stem(path: &Path) -> String {
+    let stem = path
+        .file_stem()
+        .and_then(|name| name.to_str())
+        .unwrap_or("document");
+    let safe = stem
+        .chars()
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() || ch == '-' || ch == '_' {
+                ch
+            } else {
+                '_'
+            }
+        })
+        .collect::<String>();
+
+    if safe.is_empty() {
+        "document".to_string()
+    } else {
+        safe
+    }
 }

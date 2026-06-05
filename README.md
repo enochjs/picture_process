@@ -60,6 +60,23 @@ src-tauri/target/release/bundle/dmg/
 - `.app` 文件可直接运行
 - `.dmg` 文件用于分发安装
 
+## PDF 导入依赖
+
+PDF 导入会先按页渲染为 PNG，再放入同一个图片批次。
+
+macOS 使用系统 PDFKit 渲染，无需额外安装依赖。
+
+Windows 使用 Poppler 的 `pdftoppm.exe` 渲染。可任选一种方式准备：
+
+1. 安装 Poppler，并将包含 `pdftoppm.exe` 的目录加入系统 `PATH`
+2. 打包前将 Poppler 的 `pdftoppm.exe` 和相关 `.dll` 文件放入：
+
+```text
+src-tauri/resources/poppler/
+```
+
+项目已在 `src-tauri/tauri.conf.json` 中配置 `resources/**/*`，打包时会把该目录带入客户端。运行时会依次从应用资源目录、可执行文件同级目录和系统 `PATH` 中查找 `pdftoppm`。
+
 ## 常用检查命令
 
 只构建前端：
